@@ -2,7 +2,7 @@
 name: skill-acceptance
 description: "【Skill 验收】验收skill、验收方案、批量验收。结构→场景→路径→报告（+效果·可选）"
 version: 2.0.0
-license: MIT
+license: CC BY-NC 4.0
 author: 彬少
 platforms: [macos]
 metadata:
