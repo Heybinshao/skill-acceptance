@@ -1,4 +1,4 @@
-# ✅ Skill 验收流水线（skill-acceptance） ![版本](https://img.shields.io/badge/版本-v2.0.0-blue)
+# ✅ Skill 验收流水线（skill-acceptance） ![版本](https://img.shields.io/badge/版本-v2.5.1-blue)
 
 > 一句话验收一个 AI skill：场景枚举查入口覆盖 → 路径模拟查流程断链 → 统一验收报告。
 
@@ -12,6 +12,8 @@
 2. **场景枚举**（横向轴）——穷举「谁、说什么话、要什么结果」，查整类用户没被覆盖
 3. **路径模拟**（纵向轴）——沿真实指令走到底，查流程断链
 4. **统一报告**——问题清单（阻断/一般/建议）→ 等你确认 → 修复后重走
+5. **效果层（可选）**——验收「改完真的更能干吗」：真实调用量、检出率分母、双副本盲区，诚实度与检出率分开报
+6. **设计品味评审（v2.5 并入 fable5-skill-reviewer）**——Fable 5 七维度审视 skill 设计层
 
 ## 依赖关系（先看这个）
 
@@ -57,6 +59,9 @@ Phase 3 路径模拟（path-simulation 步骤 1 至末尾：标准/异常/跨文
 Phase 4 统一报告 🔴 报告先于修复——等确认才动手（报告按 MEDIA 交付文件卡片；聊天正文只给精编三件：问题清单表 / 覆盖账 / 待拍板表）
    ↓
 Phase 5 修复 + 负例/回归重走
+   ↓
+Phase 6 效果层（可选·正交档）：改完真的更能干吗——真实调用量 / 检出率分母 / 双副本盲区
+Phase 6b 第三方/外来 skill 适用性验证（无基线场景：先摩擦测试验痛点前提，再派不知情子代理独立复核）
 ```
 
 ## 🔴 一条不可妥协纪律
@@ -80,9 +85,14 @@ Phase 5 修复 + 负例/回归重走
 
 ```
 skill-acceptance/
-├── SKILL.md                              # 编排流程（Phase 0-5）+ 批量模式 + 陷阱表
-├── references/common-pitfalls.md         # 坑表（实测翻车 + 防法）
+├── SKILL.md                              # 编排流程（Phase 0-6b）+ 批量模式 + 陷阱表
+├── references/common-pitfalls.md         # 坑表（实测翻车 + 防法 + 验收主流程高频陷阱）
 ├── references/degraded-snapshots.md      # 附录 A/B 降级快照（未装被引用 skill 时才读）
+├── references/acceptance-runbook.md      # 自包含验收 runbook（单跳照做）
+├── references/batch-acceptance.md        # 批量验收模式细则
+├── references/execution-details.md       # Phase 执行细则（含脚本调用坑）
+├── references/situational-phases.md      # 情境细则（效果层/基线取数/双实例差分）
+├── references/merged-fable5-skill-reviewer.md  # 设计品味七维度评审（并入全文）
 └── LICENSE
 ```
 

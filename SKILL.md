@@ -1,7 +1,7 @@
 ---
 name: skill-acceptance
-description: "【Skill 验收】验收skill、验收方案、批量验收。结构→场景→路径→报告（+效果·可选）"
-version: 2.0.0
+description: "【Skill 验收】验收/评审skill、验收方案、批量验收、第三方skill值不值。结构→场景→路径→报告"
+version: 2.5.1
 license: CC BY-NC 4.0
 author: 彬少
 platforms: [macos]
@@ -21,14 +21,25 @@ metadata:
 
 ## 定位与分工
 
+### Skill 治理家族边界
+
+| Skill | 职责边界 | 何时用 |
+|---|---|---|
+| **`skill-acceptance`（本 skill）** | 单/批量与第三方 skill 验收编排（结构→场景→路径→报告，+可选效果层/设计品味） | 用户要验收 skill、验收方案、批量验收、判断第三方 skill 值不值 |
+| **`skill-health-audit`** | 单 skill 结构体检清单与机械脚本（`audit_skill_health.py` / `preflight_check.py` / `check_orphan_dirs.py`） | 只做结构体检，或作为本流水线 Phase 1 的权威方法论源 |
+| **`path-simulation`** | 场景枚举（步骤 0）+ 多路径流程走查（步骤 1 至末尾）+ 单目标流程走查模板 | 只做流程走查，或作为本流水线 Phase 2–3 的权威方法论源 |
+| **`skill-acceptance-report-schema`** | 验收报告双层四区版式、台账字段口径（`scope`/`coverage`/`size`）与落盘规范权威 | 产出 Phase 4 报告、修复记录、效果层记录与登记 `ledger.json` 时参照 |
+
+### 流水线阶段分工
+
 | 阶段 | 引用 | 管什么 |
 |---|---|---|
-| Phase 1 结构体检 | **skill-health-audit**（体检清单 + audit_skill_health.py） | 按源清单全项执行（孤儿/断链、重复章节、代码块、权威声称、doc/script、触发词、旧口径对账、全量判据对账 8g 等，项目以源为准） |
+| Phase 1 结构体检 | **skill-health-audit**（体检清单 + audit_skill_health.py） | 按源清单全项执行（孤儿/断链、重复章节、代码块、权威声称、doc/script、触发词、旧口径对账、全量判据对账 8g 等，以源为准） |
 | Phase 2 场景枚举 | **path-simulation 步骤 0** | 使用者场景矩阵（入口词/身份/输入形态/意图分支/产物去向），查整类用户未覆盖 |
-| Phase 3 路径模拟 | **path-simulation 步骤 1 至末尾（含跨文件路径 #7——path-types.md 的路径编号 7，不是步骤 7）** | 3+ 条路径走查流程断链（标准/异常/跨文件必走），负例测试 + 回归用例 |
-| 汇总报告 | path-simulation 步骤 4 | 问题清单（阻断/一般/建议）→ 等使用者确认 → 修复后重走；**报告版式以姊妹 skill `skill-acceptance-report-schema` 为权威**（见 Phase 4）。path-simulation 的 report-template.md 是**单目标流程走查**模板（走查轨迹 + 修复记录为主，无证据区与体量账），与验收报告模板**各自权威、不互相同步**——只在严重度色点这一条共用 |
+| Phase 3 路径模拟 | **path-simulation 步骤 1 至末尾（含跨文件路径 #7）** | 3+ 条路径走查流程断链（标准/异常/跨文件必走），负例测试 + 回归用例 |
+| 汇总报告 | path-simulation 步骤 4 | 问题清单（阻断/一般/建议）→ 等确认 → 修复重走；**报告版式以 `skill-acceptance-report-schema` 为权威**（与 path-simulation 单目标模板各自权威，仅共用严重度色点） |
 
-**不做的**：不含发布到 GitHub 的流程（验收报告交付即止，发布由用户另行操作）；不含跨 skill 库级清理（skill-library-audit 的职责）。
+**不做的**：不含发布到 GitHub 的流程（验收报告交付即止，发布由用户另行操作）；不含跨 skill 库级清理（`skill-library-audit` 职责）。
 
 ### 依赖关系（跨仓引用）
 
@@ -37,132 +48,132 @@ metadata:
 | skill-health-audit | github.com/Heybinshao/skill-health-audit | 体检清单 + audit_skill_health.py | 按 [附录 A](references/degraded-snapshots.md) 摘要执行（降级） |
 | path-simulation | github.com/Heybinshao/path-simulation | 步骤 0 至末尾 + 场景矩阵 + 报告模板 | 按 [附录 B](references/degraded-snapshots.md) 最小流程执行（降级） |
 
-**附录（2026-09-22 外迁至 [references/degraded-snapshots.md](references/degraded-snapshots.md)）是降级快照，权威以源仓库为准**——⚠️ **本机装齐对应源 skill 时禁止照附录执行（读源不读附录，附录滞后是设计预期非 bug），仅未装源时降级启用**；给第三方发布时随版本 bump 刷新一次。装齐两个源 = 全功能验收。
+⚠️ **本机装齐对应源 skill 时禁止照附录执行（读源不读附录）**，仅未装源时启用 [references/degraded-snapshots.md](references/degraded-snapshots.md) 降级快照。
+
+---
+
+## 按需加载路由表
+
+> 执行中用 `grep -n` + `sed -n` 按需取节，禁止无脑整本加载全部 references。
+
+| 场景 / 阶段 | 按需读取文件 | 内容摘要 |
+|---|---|---|
+| **执行单对象 Phase 0–5（默认单卡，自包含）** | [`references/acceptance-runbook.md`](references/acceptance-runbook.md) | 定界 / 结构 8 项 / 场景矩阵 / 3 条路径 / 四区报告 / 修复闸门；装了源 skill 也能直接跑 |
+| 执行单对象 Phase 0–5 需核对完整判据与实测细则 | [`references/execution-details.md`](references/execution-details.md) | 派单 context 细则、并发改动处置、脚本绝对路径坑、收单复核、负例抽块实跑、残留与 2c 扫挡 |
+| 生成类 skill / 第三方外来 skill / 效果层验证 | [`references/situational-phases.md`](references/situational-phases.md) | Phase 3 条 6 双实例差分、Phase 6b 第三方六步核查、Phase 6 效果层完整跑法与反模式 |
+| 库内几十上百个 skill 批量/全量验收 | [`references/batch-acceptance.md`](references/batch-acceptance.md) | 主题聚批、频次×体量排序、429 冷却并发、交叉矛盾终审、台账收口与耗时预算 |
+| Phase 5 修复前 / 规避主流程高频陷阱 | [`references/common-pitfalls.md`](references/common-pitfalls.md) | 修复五件套同步、双现场对账、禁写真实系统、并发改锚定、加载失控复盘与主流程陷阱表 |
+| 评审 skill 的设计品味（Fable 5 七维度） | [`references/merged-fable5-skill-reviewer.md`](references/merged-fable5-skill-reviewer.md) | 原 `fable5-skill-reviewer` 全文：七维度评审标准与报告格式 |
+| 历史降级快照（默认不读） | [`references/degraded-snapshots.md`](references/degraded-snapshots.md) | 仅在 runbook 不可用（离线 / 批量历史复核）时兜底；单对象验收用 runbook |
 
 ---
 
 ## 执行流程
 
+> **默认单跳**：Phase 0–5 按 [`references/acceptance-runbook.md`](references/acceptance-runbook.md) 一页跑完（自包含，装不装 `skill-health-audit` / `path-simulation` 都能执行）。本文件下方各 Phase 是**编排与边界**；方法论的权威深版仍在源 skill，需要深挖/引用原文时再按分工表跳，不要为了跑一次普通验收先加载 3 个 skill。
+
 ### Phase 0: 定界（1 分钟）
 
-1. 确认被测 skill 的 `skill_dir`（本地路径）。**路径不存在 / SKILL.md 读不到 → 停**，让使用者重选，不进入 Phase 1（附录 B 条 2 的同一纪律，主流程也必须显式写出来）
-2. 确认类型：流程类（用户会走一串步骤）→ 全流程；纯知识类 → 只做 Phase 1，Phase 2-3 跳过并注明理由；**方案/plan 类**（多轮修订的开发方案）→ 全流程 + Phase 1 先读 health-audit 的 doc-script-split-pitfalls.md「8d 延伸：方案/plan 类文档的「权威声称」多是真锚点，但检查手法不同」（跨 skill 文件，正主在 skill-health-audit 目录）、Phase 3 前先读 path-simulation 坑表（含多轮修订脱节坑）
-3. **确认 scope（验收范围分级）**：`增量`（审本轮变更，**默认**：日常修复轮、小版本）或 `全量`（审整个 skill）。**两档判据的权威 = health-audit 8g「触发档位」**（全量触发条件、必走项缩减口径、跳过标注规则都以该节为准，本处不复制判据全文）；必走项（8g/#7）含多参考文件时增量轮也不豁免，确要跳过（单文件对象）报告「覆盖」行显式标注，禁止裸「已验收」（2026-09-16 实证：某多文件 skill 第四轮增量验收全绿，同日全量深读抓 3 处跨文件判据打架）。**编排侧加严信号已于 2026-09-22 撤销**：本处曾加「references ≥5 个自动升全量」——实测反噬（某多文件 skill 的 16 个 references → 每轮自动重跑全量、30+ 调用 / 5-25 分钟），**references 数量不构成全量触发信号**，只决定增量口径下的配对范围（本轮新口径 vs 全存量判据）；全量只由 8g 触发条件 + 使用者明说「全面/深度」决定
-4. 确认所有权：自己的 skill → 修复可执行；第三方/官方 → 只报告不修改
-5. 读被测 skill 的 frontmatter 记基线——**本地与仓库两份都要记**（有公开仓的 `gh api …/contents/SKILL.md` 拉仓库版；报告每条问题标注在哪一份上成立——双现场漂移坑的落地处，2026-09-22 自验收从坑表上提）；发现 `triggers:` 字段 = 死配置（加载器不读），基线只认 name/version/description
-6. **确认默认深度档位（派单膨胀防线，2026-09-16 立）**：日常修复轮/小版本 → **增量档**（变更集内验证 + scope 判据照常，**不配预埋靶区清单**，目标墙钟 ≤10 分钟）；大版本手术、发布前、使用者明说「全面/深度」 → **全量档**（scope=全量 + 主会话可配定向靶区）。🔴 给子代理写派单时必须显式声明档位与是否配靶区——**默认不配**：靶区清单是主会话经验的临时外注，每次验收都靠人肉列靶区=8g 启发式没长成的信号，膨胀一次记一次，靶区沉淀进 8g 七形态/坑表后不再重配（例：-q 打架、闸门重排、开关门控翻案均已沉淀，同类无需再预埋）
-7. **自指场景**（用本流水线验 skill-acceptance 自己）：✅ 可测——全流程照常，**执行形态照第 9 条一律派子代理**（改的是执行者不是档位），Phase 5 修复落点全是自己的文件无越权问题；报告与台账照常出，不因「是自己」降低档位
-8. **加载经济与分段部署（2026-09-22 提速）**：跨 skill 读规则用 `grep -n` 定位 + `sed -n 'a,bp'` 取节，**别整本 `skill_view` 加载**（两源 SKILL.md 小的约 1 万字符、大的 2-3 万字符量级，精确值现读现量、别在本文写死——写死必漂）；机械项一律先跑脚本（`preflight_check.py` 一次拿元信息/引用/2b/2c/8g 线索，替代十余条散装命令的往返与输出回灌）。**估读量 >30K 字符的长对象**（preflight 会报）在全量档可**拆两轮**：第一轮结构+场景 → 证据落盘 → 第二轮路径模拟+报告——每轮调用都要重发全部历史，**调用数 × 上下文 = 实际墙钟**，两个小上下文优于一个膨胀上下文（此 30K 是**对象体量**口径；子代理**读入量**的 30K 闸门见第 9 条，两者不同源、不要混用）。`skill_view` 返回 dedup 空壳（`content_returned:false`、让「参考更早结果」）而更早的加载已被上下文压缩吞掉、内容实际不在眼前时——按「已读过」的假记忆行动是事故源，直接 `read_file` 读目标 skill 的磁盘 SKILL.md。
+> 完整细则（并发改处置、靶区防线、30K 拆轮与加载闸门事故复盘）见 [`references/execution-details.md`](references/execution-details.md)「Phase 0: 定界细则」。
 
-9. **🔴 单对象验收一律派子代理（2026-10-18 立，架构定档）**：单对象（skill / 方案 / 单文件 workflow）验收**一律走 `delegate_task`**——主会话只做 Phase 0 定界、派单、收结果、Phase 4 汇报与台账，**不自己跑 Phase 1-3**。理由：验收要的是「不看实现意图的一方」，主会话刚改过对象又自己验 = 自证（自写用例与自己的实现同源，绿是恒真的）。派单切断的是上下文污染与自写用例同源，**不切断意图同源**（靶区与变更清单仍由主会话给），所以派单后仍不得填效果档（见 Phase 6 条 6）。
-   **派单 context 五项必填**（缺一项 = 派单不合规；档位与是否配靶区按第 6 条）：①被测对象绝对路径 + 当前 version + sha256 锚点；②本轮变更清单（改了什么、在哪一节）；③只验收不修复，**禁写真实系统、禁写被测目录**；④要跑的 Phase（默认 1-3，纯知识类只跑 1）；⑤输出形状（问题清单：编号/严重度/问题/建议修法 + 覆盖账 + 走查轨迹，并标注哪些实读、哪些未核实）。
-   **子代理的加载闸门**（写进派单 context）：被测 SKILL.md 用 `read_file` 分段——frontmatter 用前 15 行取，正文按 Phase 需要 offset 跳读；references 用 `grep -n` 定位 + `sed -n 'a,bp'` 取节；`skill_view` 只在需要 linked_files 清单时调用一次（接受其整本返回的代价），此后不再用它读正文。**判据**：同一被测文件的**同一区间**重复读 ≥3 次，或读入累计 >30K 字符 = 停手改 grep/sed；offset 分段本身不计数。**实测事故（2026-10-18）**：单 skill 验收整本加载 7 次共 83,355 字符、`terminal` 散跑 98 次，上下文涨到 168k，收尾阶段模型复读被网关判循环掐断，整轮 2.5 小时 / 71 次 API 全部白跑——全量计数与复盘见 references/common-pitfalls.md「加载失控」节，正文只留结论。
+1. **校验 `skill_dir`**：确认本地绝对路径；**不存在或读不到 `SKILL.md` → 停**，不进入 Phase 1。
+2. **确认类型**：流程类 → 全流程；纯知识类 → 只跑 Phase 1（Phase 2–3 跳过并注理由）；**生成类** → 全流程 + 双实例差分（Phase 3 条 6）；**方案/plan 类** → 全流程 + 先读 health-audit 8d 延伸与 path-simulation 坑表。
+3. **确认 scope**：`增量`（默认，审本轮变更）或 `全量`（审整个 skill）。判据权威 = health-audit 8g「触发档位」；多参考文件时增量轮也不豁免 8g/#7，跳过须在「覆盖」行显式标注；`references` 数量不触发升全量。
+4. **确认所有权**：自有 skill → 可修复；第三方/官方 → 只报告不修改。
+5. **双现场基线与派单时刻重取锚点**：同时记本地与公开仓 frontmatter（仅认 `name`/`version`/`description`，`triggers:` 为死配置）。🔴 **派单时刻必须重取 `version` + `sha256` + 字符/字节数**；若验收期间被并发改，查 `.curator_ledger.jsonl` 定位来源，结论对终态重核并单列问题，禁静默替换基线。
+6. **默认深度档位**：日常/小版本 → 增量档（**默认不配预埋靶区**，目标墙钟 ≤10 分钟）；大版本/发布前/明说「全面/深度」 → 全量档（可配定向靶区）。派单须显式声明档位与是否配靶区。
+7. **自指场景**：验 `skill-acceptance` 自己照常全流程 + 派子代理，不降档。
+8. **加载经济与分段部署**：跨 skill 用 `grep -n` + `sed -n`，**别整本 `skill_view`**；机械项先跑 `preflight_check.py`；>30K 长对象全量档可拆两轮；`skill_view` 返回 dedup 空壳时直接 `read_file` 读磁盘。
+9. **🔴 单对象验收一律派子代理**：一律走 `delegate_task`，主会话只做定界、派单、收单、汇报与台账，不自跑 Phase 1–3。
+   - **派单五项必填**：①绝对路径 + `version` + `sha256`；②本轮变更清单；③只验不修，**禁写真实系统、禁写被测目录**；④要跑的 Phase；⑤输出形状（问题清单 + 覆盖账 + 走查轨迹，标实读/未核实）。
+   - **加载闸门**：`SKILL.md` 分段读、`references/` 用 `grep`/`sed`、`skill_view` ≤1 次；同区间重复读 ≥3 次或累计 >30K 字符即停手改 `grep`/`sed`。
 
 ### Phase 1: 结构体检（按 skill-health-audit 执行）
 
-> 源仓库：github.com/Heybinshao/skill-health-audit（体检清单步骤号以此为准，本文件不复制方法论）。未安装该 skill 时，按 [附录 A](references/degraded-snapshots.md) 的摘要执行降级体检。
+> 源仓库：github.com/Heybinshao/skill-health-audit。未安装时按 [附录 A](references/degraded-snapshots.md) 降级执行；完整调用坑见 [`references/execution-details.md`](references/execution-details.md)「Phase 1: 结构体检细则」。
 
-1. **定位脚本（find 不限深度）**：health-audit 装在分类深层路径（如 `<分类>/<主题>/skill-health-audit/`），限 maxdepth 会扫不到、进而误判「脚本不存在」降级裸跑人工清单（2026-09-22 实证）：`HA=$(find ~/.hermes/skills -name audit_skill_health.py | head -1)`，`python3 "$HA" <skill_dir>`（孤儿/断裂、重复标题、代码块配对、frontmatter 存在性）。⚠️ **`<skill_dir>` 必须传绝对路径**——实测（2026-10-18）传相对路径时脚本按 **cwd** 解析：cwd=/tmp 传 `<skill目录名>`，preflight 报「用法错误: 目录不存在 binshao/skill-acceptance」、audit 报「找不到 SKILL.md: /private/tmp/binshao/skill-acceptance/SKILL.md」，读起来像「被测对象缺 SKILL.md」，**实为调用方式错误**；改绝对路径即通过，别据此判被测对象有问题。`preflight_check.py` 同理（同目录调用时尤其容易踩）。原「路径重复段」描述未复现，已按实测更正
-2. **一次跑预检拿齐机械证据**：`python3 "$(dirname "$HA")/preflight_check.py" <skill_dir>` —— 元信息（description 长度与超限、死 `triggers:`、字符数、references 估读量）、引用完整性、2b 同名副本遮蔽、2c 指路语（**强信号=真指路语逐条读原文 / 弱信号=仅编号枚举抽样**）、以及 8g 的下一步线索（criteria_overlap 命令 + 形态 3/6/7 的 lure 正则）。**这一步替代十余条散装命令**（2026-09-22 提速：每条命令都是一次往返 + 一份输出回灌）
-3. 人工跑脚本不覆盖的：权威声称核实（第 7 步）、**可执行契约核实（第 7b 步，带 `scripts/` 的对象必做）**、兜底前向引用（第 8 步）、文档脚本一致性（第 8b 步）、触发词一致性（第 8c 步）、旧口径对账（第 8d 步）、体量分层（第 8e 步）、第三方仓库对象判定（第 8f 步）、**全量判据对账（第 8g 步，按候选与 lure 驱动读，不是逐字通读——见 8g「获取判据对的方式」）**、references 清理定性（第 8h 步，提删/合并前必做）
-4. **自动化初报不当结论**：孤儿/断裂先三分类（示例占位/教学句不修；**跨 skill 引用 2026-09-22 起由脚本自动识别为 ℹ️ 非问题**，不再人工改措辞），占位名已由预检自动排除；2c 候选同样先定性
-5. 结构问题记录为问题清单第一段（标注「结构」类）
+1. **定位并运行体检脚本（`find` 不限深度）**：`HA=$(find ~/.hermes/skills -name audit_skill_health.py | head -1)`，`python3 "$HA" <绝对路径>`。⚠️ **`<skill_dir>` 必须传绝对路径**，传相对路径会按 cwd 解析导致误报缺 `SKILL.md`。
+2. **一次跑预检拿齐机械证据**：`python3 "$(dirname "$HA")/preflight_check.py" <绝对路径>`（元信息/引用/2b/2c/5b/8g 线索，替代十余条散装命令）；另跑 `check_orphan_dirs.py` 巡检孤儿目录（8k）。
+3. **人工核实脚本不覆盖项**：按源清单逐项执行（7 权威声称、7b 可执行契约、7c 文档命令与外部指针、8/8b/8c/8d/8e/8f、8g 按候选与 lure 驱动对账、8h/8i/8j）。
+4. **自动化初报不当结论**：孤儿/断裂与 2c 候选先定性（示例占位不修，跨 skill 引用由脚本识别为 ℹ️ 非问题）。
+5. 结构问题记入问题清单第一段（标注「结构」类）。
 
 ### Phase 2: 场景枚举（按 path-simulation 步骤 0 执行）
 
-> 源仓库：github.com/Heybinshao/path-simulation。未安装时按 [附录 B](references/degraded-snapshots.md) 的最小流程执行降级枚举。
+> 源仓库：github.com/Heybinshao/path-simulation。未安装时按 [附录 B](references/degraded-snapshots.md) 降级执行。
 
-1. 五维穷举：入口词 / 用户身份 / 输入形态 / 意图分支 / 产物去向
-2. 产出场景矩阵：每行 = 用户类型 × 说法 × 期望结果 × 被测对象是否有指引
-3. **「无指引」的行 = 横向缺口**，记录为问题清单第二段（标注「覆盖」类）
-4. 从矩阵挑选 Phase 3 的路径入口（至少覆盖：标准 1 + 异常 1 + 跨文件 1）。**低频触发词分支必须入选**：尾部步骤（归档/发布/导出类）往往挂在自己的触发词上、标准路径走不到——2026-09-07 实测 content-drafting 归档路径指向不存在的 vault 目录，09-06 批量验收 0 问题放行，正因三条路径都没进归档分支。选路时扫一遍被测对象的所有触发词，每个触发词至少被一条路径覆盖
+1. 五维穷举：入口词 / 用户身份 / 输入形态 / 意图分支 / 产物去向。
+2. 产出场景矩阵：用户类型 × 说法 × 期望结果 × 是否有指引。
+3. **「无指引」行 = 横向缺口**，记入问题清单第二段（标注「覆盖」类）。
+4. 选定 Phase 3 路径入口（至少标准 1 + 异常 1 + 跨文件 1），**每个触发词（含低频归档/发布/导出分支）至少被一条路径覆盖**。
 
 ### Phase 3: 路径模拟（按 path-simulation 步骤 1 至末尾执行）
 
-> 未安装时：按 [附录 B](references/degraded-snapshots.md) 最小流程（标准/异常/跨文件三条路径 + 发现即记录）。
+> 未安装时按 [附录 B](references/degraded-snapshots.md) 最小流程执行。
 
-1. 逐路径走查，只记录不报告
-2. **断言复核纪律**：脚本断言报「✗」时先三查断言自身（编码一致？前提条件模拟了？失败是内容错还是断言错？）——模拟器自己也会错，实测连续两轮假硬伤
-3. 带脚本的对象跑负例测试（故意喂坏输入，验证检查器真能拦）
-4. 跨文件路径必走：SKILL.md ↔ references/ ↔ scripts/ 三方一致性
-5. 全部路径走完 → 与 Phase 1 结构问题合并成统一问题清单
+1. 逐路径走查，只记录不报告。
+2. **断言复核纪律**：脚本断言报 ✗ 先三查断言自身（编码/前提/归因），模拟器也会错。
+3. 带脚本的对象跑负例测试（喂坏输入验证真能拦）。
+4. 跨文件路径必走：`SKILL.md` ↔ `references/` ↔ `scripts/` 三方一致性。
+5. 全部路径走完后与 Phase 1 结构问题合并成统一问题清单。
+6. **生成类对象走双实例差分（产物对产物）**：用被测 skill 与权威路径以同参数各建一实例，逐项 diff 产物与创建后副作用；建/删真实对象须主会话执行或明确授权，删前先把实测值落进被测 skill。完整操作细则见 [`references/situational-phases.md`](references/situational-phases.md)「Phase 3 条 6：生成类对象走双实例差分（产物对产物）」。
 
 ### Phase 4: 统一报告（🔴 报告先于修复）
 
-按 path-simulation 步骤 4 输出。**报告结构模板 = 姊妹 skill `skill-acceptance-report-schema`「报告结构」节的权威定义（双层四区：覆盖+体量账 → 问题清单+是否修复 → 证据区表格 → 总评；本文件不复制模板，防双份漂移）**。要点：问题清单按严重度排序、编号供点菜、散文只在总评与收口行、未跑的 Phase 写「跳过（理由）」。**覆盖行必须写明执行形态**：子代理（附 delegation id 与轮次）或主会话（仅限第 9 条生效前的历史轮次）；台账 note 同记。
+> 报告版式与台账口径以姊妹 skill `skill-acceptance-report-schema` 为唯一权威；收单复核与落账细则见 [`references/execution-details.md`](references/execution-details.md)「Phase 4: 统一报告、收单复核与台账细则」。
 
-**汇报交付（2026-09-22 立）**：报告落盘后**把报告文件按 `MEDIA:` 交付**（聊天里出文件卡片，路径给绝对路径），聊天正文只给**精编三件**——①问题清单表（编号/严重度/一句话/建议修法）②覆盖账一行（scope、coverage、Phase 1-3 覆盖量、8g 对数、体量）③待拍板表。**不把报告全文复述进对话**：报告是证据档案（含 sha 锚点与完整证据区），对话是决策面；使用者要细节读文件。报告名与正文必须写明实际锚定的版本（对象若在验收中被并发改，见坑表）。
-
-**等使用者确认后才修**——对每轮新发现都生效，效率话术不构成例外（实测：跳过报告直接修，坑表加错位置 + 格式不符，全靠重走抓出）。
-
-**报告交付后登记台账**（单 skill 模式与批量模式同规）：按台账格式追加/更新该 skill 条目（status / issues / fixed / note / **scope** / **coverage**——coverage 按实际深度填「结构」「全流程」或「效果」，可叠加写法如「全流程+效果」，字段结构与三档判据见姊妹 skill `skill-acceptance-report-schema`「台账条目」节 / **size**——被测 SKILL.md 字符数，python len 口径勿用字节），落 `~/workspace/skill-acceptance/ledger.json`（单 skill 模式一律顶层这份；批量模式落批次目录 `batch-*/ledger.json`，如 batch-20260910-plan-scope/）——不登记 = 下次批量验收会重复验（2026-09-07 实测：content-drafting 单独验收过，台账无记录）。
+- **报告结构与覆盖声明**：双层四区输出，问题按严重度排序编号并标**责任三分**（本轮引入 / 存量 / 流程失误）；「覆盖」行必写执行形态（子代理附 delegation id 与轮次）。
+- **汇报交付**：报告落盘后用 `MEDIA:` 交付绝对路径卡片，正文只给**精编三件**（①问题清单表 ②覆盖账一行 ③待拍板表），不复述全文。
+- **🔴 待拍板表红线**：每行一个可回编号（用户回「1 3」即执行），列「事项｜类型｜我的推荐｜不做会怎样」，**禁用 P1/P2/P3 或散文替代编号**。
+- **收单复核**：通读覆盖账与走查轨迹（顺手观察坐实并入、证伪入误报表）；报「矛盾」必读整段三分类；逐条核「建议修法」字段/命令/路径可执行性。
+- **🔴 脚本全绿 ≠ 交付可用**：audit/preflight/linter 全绿后仍须人工核四盲区（照做命令实跑、引号节名可 grep、外迁未断消费方、未超体量线）。
+- **确认与台账**：**等使用者确认后才修**；交付后登记 `~/workspace/skill-acceptance/ledger.json`（批量落 `batch-*/ledger.json`；若被归档先 `find ~/workspace -name ledger.json` 找回，禁新建空台账），必填 `status`/`issues`/`fixed`/`note`/`scope`/`coverage`/`executor`/`size`（`len()` 字符数）。
 
 ### Phase 5: 修复与重走（确认后执行）
 
-1. 按使用者指定范围修（全修/只修 X）；修复轮路径模拟新暴露的静默缺陷（如空结果无提示）同轮顺手修掉，台账 fixed 可大于 issues——issues 语义固定为「该轮验收发现数」
-2. 负例 + 回归用例验证（固定用例集重跑，防改 A 坏 B）；文档补漏里写的路径/参数必须实测存在才落笔
-3. 修复涉及的坑模式 → 询问是否回写被测 skill 的坑表（其 references/ 下的 common-pitfalls，无则新建）
-4. 重走验证：已修条目不再卡 + 新路径找新问题；复跑体检脚本与预检确认结构不回退
-5. 终态落「修复记录」独立文件（与被测报告同目录，`<日期>-修复记录-v<新版本>.md`），**不回改验收报告**——报告是时点快照；台账只追加 fixed/note 与 size 回写（口径权威见姊妹 skill `skill-acceptance-report-schema`「报告落盘」节）
-6. 🔴 修复项是「解释两个数字/口径的差异」时，先把每个数字追到出处（实测命令+样本 / 外推估计 / 二手转述）再落笔：矛盾常不靠编解释化解，而是发现某一侧本就无实测支撑——改如实口径（标注「估计」或删除、给替代说法）。指不出证据的一致性叙述 = 把修复写成第二个幻觉，比原矛盾更坏
+> 修复前必读 [`references/common-pitfalls.md`](references/common-pitfalls.md)；负例抽块与扫挡细则见 [`references/execution-details.md`](references/execution-details.md)「Phase 5: 修复、负例实跑与收尾扫描细则」。
+
+1. 按确认范围修；**「全修」含 🟢 建议级**，确不修某条须在修复记录单列理由与既有落点，不静默跳过；`issues` 固定记本轮发现数，`fixed` 可大于 `issues`。
+2. 负例 + 回归验证；**文档内可执行代码块原样抽取在副本数据上实跑正负例**，绝不对真实库试写。
+3. 修复涉及新坑模式 → 询问是否回写被测 skill 的 `references/common-pitfalls.md`。
+4. 重走验证并复跑体检脚本与预检，确认结构不回退。
+5. 终态另立 `<日期>-修复记录-v<新版本>.md`（与报告同目录），**不回改验收报告**；台账追加 `fixed`/`note`/`size`。
+6. 🔴 解释数字/口径差异前必须追到实测出处，无实测支撑的改如实口径，禁编解释。
+7. 数字/口径类批量修复必跑**残留扫描**（旧值 0 命中、新值命中数符合预期），结果写入修复记录。
+8. 修复轮收尾必重跑 **health-audit 2c 全量扫挡**，逐条核验全部引号节名防止改标题打断刚补的指针。
 
 ### Phase 6: 效果层（2026-09-27 增 · 可选 · 正交档，不占主流程编号）
 
-> 编号只追加不插队，故本 Phase 排在末尾。前五步是「这个 skill 写对了吗」，本 Phase 答的是完全另一个问题——**「它第二次比第一次省吗」**。**跳过不影响 `status`**，不跑就 coverage 不写「效果」，报告「覆盖」行标「效果层未跑（理由）」。
+> 答的是**「第二次是否比第一次省」**（跳过不影响 `status`，未跑则报告标「效果层未跑（理由）」）。完整跑法、基线取数与独立落盘细则见 [`references/situational-phases.md`](references/situational-phases.md)「Phase 6：效果层（2026-09-27 增 · 可选 · 正交档，不占主流程编号）」。
 
-1. **何时跑**：使用者明说「验证有没有用/值不值得留/第二次还折腾吗」，或该 skill 是高频日常入口（每月被触发 ≥5 次）且已完成一轮全流程验收。低频归档类 skill 不用跑。
-2. **前置**：Phase 0 已定界 + **有一份同口径的历史首轮基线**。基线只能从两处取：①`session_search` 捞真实历史首轮；②`~/.hermes/skills-backups/<skill>.bak.v<旧版>` 取旧版重跑（**Phase 5 已把 skill 修完落盘，磁盘上是新版——直接再跑一次当前版测出来的是「新版 vs 新版」，无效**）。**两处都取不到 → 写「无首轮基线」并停在这一步**，不补跑、不出报告（无基线的对比是编故事）。
-3. **跑法**（硬要求，逐条都不可省）：
-   - **开新会话**，不在写这个 skill 的会话里跑——同会话带着「我刚加的判据是什么」，测出来的是记忆不是效果。
-   - 换一个**未参与编写**的案例（测试者从真实使用记录里挑，不是自造）。
-   - 走被测 skill 的**用户入口**（说触发词），不点名 skill、不暗示它该干什么。
-   - 记录首轮同口径数据（来源见第 2 条：session_search 或 skills-backups 旧版）。**基线取不到就停，不拿绝对值硬凑一个对比。**
-4. **量三选一**（口径与判据照姊妹 skill `skill-acceptance-report-schema`「台账条目」节「效果」档）：纠正次数｜墙钟耗时（分钟）｜产出字符数（`len()`，禁字节）。**未测的写「未测+原因」，不编数。**
-5. **通过线**：至少一项可测地优于首轮，**且步骤数没缩水换来的**（步骤↓但问题清单↑ = 退步，判失败）。三条全平 = **判「无效果证据」**，不是「有效果」——如实写进 `status`。
-6. 🔴 **两条反模式**（各栽过）：
-   - **自测充效果档**：自己写的用例与自己的实现同源，绿是恒真的。证据必须独立于编写者——**自指验收、或同会话派单（靶区/变更清单仍出自同一主会话）一律不得填效果档**；派单只切断上下文污染，不切断意图同源。效果档必须换案例 + 换会话。
-   - **拿绝对值当结论**：「第二次 8 分钟」无意义，因为没人记得第一次多久。要么有同口径首轮，要么不出这个数。
-7. **效果层结论写独立记录文件，不回改已交付的验收报告**——与姊妹 skill「修复记录另立文件，不回改报告」同一纪律（报告是时点快照，Phase 4 已定稿交付；且 Phase 6 的数据在时序上根本不可能出现在那份快照里）。落 `<日期>-效果层-<skill名>-v<版本>.md`，与报告同目录（`~/workspace/skill-acceptance/<skill名>/`）。原报告的「覆盖」行**保持原样**（它记录的是那一轮验到哪），只在其后另起一行加指针：`效果层记录：<文件名>（未跑则不写这行）`。
-   - 独立记录文件里按姊妹 skill 双层四区的证据区格式写「效果层对比」表（指标/首轮/二轮/判定/备注）。**效果层是记账不是缺陷**，不进问题清单。
+- **前置与跑法**：高频日常 skill 或用户明说验证效果时跑；须有同口径历史首轮基线（`session_search` 或 `~/.hermes/backups/skills/` 旧版，两处皆无即停）；必须**开新会话 + 换未参与编写的真实案例 + 走用户触发词入口**。
+- **反模式与落盘**：🔴 禁自测/同会话派单充效果档，禁拿绝对值当结论；结论落独立 `<日期>-效果层-<skill名>-v<版本>.md`，不回改已交付验收报告。
+
+### Phase 6b: 第三方/外来 skill 的适用性验证（无基线场景）
+
+> 触发：用户说「这是别人的 skill，先验证一下有没有用」，或问 hub / GitHub 装来的 skill 值不值得留。
+> 与 Phase 6 的分工：6 比「第二次 vs 第一次」，6b 比「**它 vs 你现在的手段**」。外来 skill 没有首轮基线，调用模型判定照 skill-health-audit 8i 四问先答。结论必出两个量化数：**有效率**（分区）与**成本对比**（token），不给二元「能用/不能用」。
+>
+> 完整六步核查细则与结论形态见 [`references/situational-phases.md`](references/situational-phases.md)「Phase 6b：第三方/外来 skill 的适用性验证（无基线场景）」。
 
 ---
 
-## 批量验收模式（2026-09-06 全量验收 126 个实战沉淀）
+## 批量验收模式
 
-单 skill 验收 = 本 skill 主流程；库里几十上百个要全量验收时，升级为批量模式：
+库里几十上百个 skill 全量验收时启用：按主题聚批 → 按「使用频次 × 体量」降序 → `delegate_task` 并发只验不修（遇 429 冷却 4 分钟缩并发）→ 子代理交叉矛盾由主会话读源码终审 → 脚本断言同样复核 → 逐条登记台账（`coverage` + `scope`，禁裸「已验收」，默认不跑效果层）→ 按体量估算耗时预算。
 
-1. **主题聚批**：同主题的 skill 放同一批（如 desktop 插件系 7 个、会话诊断系 6 个）——同批验便于发现主题内矛盾（本轮抓到「两条 skill 对键盘弹出给相反口径」）。
-2. **排序策略**：按「使用频次 × 体量」降序——高频大文件风险敞口最大，先验。
-3. **并发执行**：delegate_task 主题批次并发，子代理只验收不修复（修复由主会话统一执行，保证口径一致）。遇 429 是上游过载波形：冷却 4 分钟后重发，收缩并发；同批全灭 = 冷失败特征。
-4. **交叉矛盾终审**：两个子代理报告结论相反时（本轮对 `--before` 机制一成一误），主会话必须亲自读源码终审，不投票不折中。
-5. **子代理报告的脚本断言同样复核**：子代理自称「脚本发现孤儿 X」时，先按被测 skill 正文 grep 该文件的实际语义角色再定性（本轮 memory-provider 报「evaluation.md 孤儿」，实为正文合并来源说明中的路径引用被正则漏匹配）——子代理的断言复核纪律与主会话一致，验收报告中的 ✗ 不是免检通行证。
-6. **台账收口**：每个 skill 一条台账（status/issues/fixed/note/**coverage** + **scope**），全量完成后统计一次通过率与修复率。**coverage 字段记录覆盖深度，禁裸「已验收」**：`结构`（只跑了结构体检）、`全流程`（结构+场景+路径模拟）、`效果`（换案例新会话重跑，Phase 6，可叠加写作「全流程+效果」）；**scope 字段记录验收范围**：`增量`（只审本轮变更，8g/#7 的覆盖档位细则见 Phase 0 条 3）或 `全量`（审整个 skill）——2026-09-07 实测：content-drafting 台账写「已验收 issues:0」，实际只查了断链/孤儿，路径层问题（归档目录不存在）放行；裸「已验收」会让使用者误以为查过没查的层。**批量模式默认不跑效果层**——它是逐个 skill 的正交验证，与批量「先广后深」的排序策略冲突，只对使用者点名的少数几个单跑。
-7. **耗时预算**：单 skill 全流程耗时与体量正相关（41.7KB 走全流程约 20 分钟；5KB 级 2-3 分钟）——批量前按体量估算总时长，避免误判「跑不动」。
-
+完整 7 条实战细则见 [`references/batch-acceptance.md`](references/batch-acceptance.md)。
 
 ## 修复环节常见坑
 
-⚠️ 验收修复（版本 bump / 双现场同步 / 元数据五件套）的高频坑见 [references/common-pitfalls.md](references/common-pitfalls.md)——执行 Phase 5 修复前必读：push ≠ 发布完成、版本号 replace 静默滑过、双现场互为基线。
+⚠️ 验收修复（版本 bump / 双现场同步 / 元数据五件套）的高频坑见 [references/common-pitfalls.md](references/common-pitfalls.md)——执行 Phase 5 修复前必读：push ≠ 发布完成、版本号 replace 静默滑过、双现场互为基线。主流程高频陷阱表（增量免走令、副本漂移、自动化初报、无取数步骤判据等）同见该文件「验收主流程高频陷阱」节。
 
 ## 报告落盘
 
 验收报告写到**工作台**（如 `~/workspace/skill-acceptance/<skill名>/`），不写进被测 skill 目录——被测 skill 只收「修复后的内容变更」，验收过程件不进。
-
-## 陷阱
-
-| 陷阱 | 防法 |
-|---|---|
-| 把「增量验收」当免走令，跳过 8g/#7 | 范围分级只减验证深度，不减必走项（Phase 0 第 3 条）；确要跳过，报告「覆盖」行显式标注「8g/#7 未跑」（2026-09-16 实测：某多文件 skill 四轮增量全绿 vs 同日全量深读抓 3 处跨文件打架） |
-| 把 health-audit 的清单抄进本 skill（副本漂移） | 只引用步骤号，方法论更新自动跟随；步骤总数等硬数字也别写——源加一步（十步→十一步）本文件就成了现行犯（2026-09-15 实测） |
-| 自动化初报直接当结论 | 正则盲区（汇总行/内联引用）人工复核后才定性 |
-| 断言报 ✗ 直接当被测对象的问题 | 先三查断言（编码/前提/失败归因），模拟器也会错——坑表见 path-simulation 的 common-pitfalls |
-| 跳过报告直接修 | 🔴 报告先于修复，每轮新发现都生效 |
-| 验收过程件写进被测 skill 目录 | 报告落工作台，被测 skill 只收内容修复 |
-| 流程类/知识类不区分就上全流程 | 纯知识类跳过 Phase 2-3，注明理由 |
 
 ## 附录：降级快照（权威在被指 skill 仓库）
 
 **只在**当前环境装不了 `skill-health-audit` / `path-simulation` 时读它；装了就走 Phase 1 / Phase 3 的权威流程——摘要与权威并存 = 双向漂移源（2026-09-22 外迁，附则外迁后主文件显著缩小；具体字符数是一次性统计的产物，此处不复写——写死必漂）。
 
 → [references/degraded-snapshots.md](references/degraded-snapshots.md)：附录 A 体检摘要（8c 触发词 ≤60 硬约束仍适用）｜附录 B 最小路径模拟五步 + 「🔴 报告先于修复」。
-
