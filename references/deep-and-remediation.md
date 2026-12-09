@@ -18,7 +18,7 @@
 ### `check` 子命令参数
 
 ```bash
-python3 scripts/skill_gate.py check <skill_dir> [options]
+python3 <本skill目录>/scripts/skill_gate.py check <skill_dir> [options]
 ```
 
 | 参数 | 说明 |
@@ -37,7 +37,7 @@ python3 scripts/skill_gate.py check <skill_dir> [options]
 ### `scan-all` 子命令参数
 
 ```bash
-python3 scripts/skill_gate.py scan-all [skills_root] [--extra-root PATH [PATH ...]] [--desc-limit N] [--json]
+python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root] [--extra-root PATH [PATH ...]] [--desc-limit N] [--json]
 ```
 
 一次扫齐四项：全库 `description` 超限、死 `triggers:` 字段、跨根同名副本遮蔽、无 `SKILL.md` 的孤儿目录。
@@ -66,6 +66,8 @@ python3 scripts/skill_gate.py scan-all [skills_root] [--extra-root PATH [PATH ..
 
 **生成类 skill**：在隔离临时目录用被测 skill 与权威方式跑同参数双实例差分，比较产物与副作用。
 
+**方法论熔断**：同一卡点修完重走 ≥2 轮仍卡、场景矩阵超 1/3 无指引、或过半问题指向前提不成立时，停止打步骤补丁，按 `path-simulation`「方法论审查三问」切换设计层审查。
+
 ### `D3` 命令与负例实跑
 - 文档中「照做」的核心命令须实跑确认可用（优先在临时副本运行）。
 - 脚本断言报错时先三查断言自身（编码/前提/路径），排除模拟误报并记入报告「误报记录」。
@@ -90,8 +92,9 @@ python3 scripts/skill_gate.py scan-all [skills_root] [--extra-root PATH [PATH ..
 4. **收尾闭环验证（`M4`）**：
    - 逐条正向确认新改动已落位、旧残留已清零；
    - 重跑 `skill_gate.py check <skill_dir> --deep`（自检/发版加 `--strict`），确认 `exit 0`；
-   - 若改动了脚本，必须跑通 `python3 scripts/selftest.py`；
-   - 重走受影响路径，另立修复记录并用 `skill_gate.py ledger update` 登记台账。
+   - 若改动了脚本，必须跑通 `python3 <本skill目录>/scripts/selftest.py`；
+   - 大改/架构重构另加干净室裸跑（脱离原目录的临时副本）与独立异源子代理盲审（只给验收标准不给过程结论）；
+   - 重走受影响路径，另立修复记录并用 `python3 <本skill目录>/scripts/skill_gate.py ledger update` 登记台账。
 
 ---
 

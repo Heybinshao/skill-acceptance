@@ -22,7 +22,7 @@
 
 统一退出码:
   0 = 通过 / 干净
-  1 = 检出阻断级问题或台账漂移 / 结论翻转（--strict 下含 S5/S7 告警）
+  1 = 检出阻断级问题或台账漂移 / 结论翻转（--strict 下含 S1/S5/S6/S7 告警）
   2 = 用法错误、路径/环境不可用或台账存在未核对条目
   3 = 未预期脚本内部异常
 """
@@ -65,6 +65,8 @@ TOC_WEAK_RE = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩]")
 LINE_ANCHOR_RE = re.compile(r"(?:SKILL\.md|references/[\w.\-]+\.md):\d+")
 # 本机私有绝对路径检测
 PRIVATE_PATH_RE = re.compile(r"(?:/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/|C:\\\\Users\\\\[A-Za-z0-9._-]+\\\\)")
+# 合法 skill name 正则（与 Agent Skills / skill_manage 契约一致）
+VALID_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 # 孤儿目录判定 marker
 MARKER_DIRS = ("references", "scripts", "templates", "assets")
 SKIP_DIR_PARTS = {".archive", ".curator_backups", ".git", "__pycache__", ".locks", ".hub"}
@@ -159,6 +161,16 @@ def skills_root_for(skill_dir: str) -> str | None:
     return None
 
 
+def is_under_dir(path: str, parent: str) -> bool:
+    """判断 path 是否严格位于 parent 目录之下（符号链接/相对路径均按 abspath 归一）。"""
+    ap = os.path.abspath(path)
+    ab = os.path.abspath(parent)
+    try:
+        return ap != ab and os.path.commonpath([ap, ab]) == ab
+    except ValueError:
+        return False
+
+
 def resolve_roots(
     skills_root: str | None,
     extra_roots: list[str] | None = None,
@@ -166,10 +178,12 @@ def resolve_roots(
     include_profiles: bool = False,
 ) -> tuple[list[str], bool]:
     """返回 (搜索根列表, 是否独立目录模式)。
-    当未显式传 --skills-root 且被测目录无 skills 祖先时，视为独立目录，不静默扫 ~/.hermes/skills。
+    当未显式传 --skills-root 且被测目录无 skills 祖先、也不在 config.yaml 的 skills.external_dirs 下时，
+    视为独立目录，不静默扫 ~/.hermes/skills。
     """
     standalone = False
     primary: str | None = None
+    default_home = os.path.abspath(os.path.expanduser("~/.hermes/skills"))
     if skills_root:
         primary = os.path.abspath(os.path.expanduser(skills_root))
     elif skill_dir:
@@ -177,14 +191,18 @@ def resolve_roots(
         if inferred is not None:
             primary = inferred
         else:
-            standalone = True
+            ext_cfg, _ = load_hermes_skills_cfg()
+            matched_ext = next((d for d in ext_cfg if is_under_dir(skill_dir, d)), None)
+            if matched_ext is not None:
+                primary = default_home if os.path.isdir(default_home) else matched_ext
+            else:
+                standalone = True
     else:
-        primary = os.path.abspath(os.path.expanduser("~/.hermes/skills"))
+        primary = default_home
 
     roots: list[str] = []
     if primary and os.path.isdir(primary):
         roots.append(primary)
-    default_home = os.path.abspath(os.path.expanduser("~/.hermes/skills"))
     cands: list[str] = []
     if extra_roots is not None:
         cands.extend(os.path.abspath(os.path.expanduser(r)) for r in extra_roots)
@@ -461,8 +479,13 @@ def check_skill(
         else:
             missing_real.append(fname)
 
-    # S1: 同名副本遮蔽（覆盖全部 roots，跳过 .archive/.curator_backups）
-    name = meta.get("name") or os.path.basename(skill_dir.rstrip(os.sep))
+    # S1: 命名规范 + 同名副本遮蔽（覆盖全部 roots，跳过 .archive/.curator_backups）
+    dirname = os.path.basename(skill_dir.rstrip(os.sep))
+    fm_name = meta.get("name") or ""
+    missing_name = meta["has_frontmatter"] and not fm_name
+    name_invalid = bool(fm_name) and not bool(VALID_NAME_RE.match(fm_name))
+    name_mismatch = bool(fm_name) and fm_name != dirname
+    name = fm_name or dirname
     dupes: list[str] = []
     for r in roots:
         for walk_root, dirs, files in os.walk(r):
@@ -544,6 +567,12 @@ def check_skill(
     blockers: list[str] = []
     if not meta["has_frontmatter"]:
         blockers.append("S1: frontmatter 缺失或未闭合")
+    if missing_name:
+        blockers.append("S1: frontmatter 缺 name 字段")
+    if name_invalid:
+        blockers.append(f"S1: name 格式不合法 ({fm_name}，须匹配 ^[a-z0-9][a-z0-9._-]*$)")
+    if name_mismatch:
+        blockers.append(f"S1: frontmatter name ({fm_name}) != 目录名 ({dirname})")
     if dupes:
         blockers.append(f"S1: 同名副本遮蔽 ({len(dupes)} 处)")
     if orphans:
@@ -590,6 +619,9 @@ def check_skill(
             "over_limit": len(desc) > eff_desc_limit, "first57": desc[:57],
         },
         "has_frontmatter": meta["has_frontmatter"],
+        "missing_name": missing_name,
+        "name_invalid": name_invalid,
+        "name_mismatch": name_mismatch,
         "triggers_field": bool(meta["triggers"]),
         "standalone_dir": standalone_dir,
         "duplicate_name": dupes,
@@ -629,7 +661,10 @@ def render_check(d: dict[str, Any]) -> str:
         if d["duplicate_name"]
         else ("ℹ️ 独立目录跳过（需跨库核对请传 --skills-root）" if d.get("standalone_dir") else "无 ✅")
     )
+    name_ok = not (d.get("missing_name") or d.get("name_invalid") or d.get("name_mismatch"))
+    name_str = "✅" if name_ok else "🔴 异常"
     a(f"[S1]  frontmatter={'✅' if d['has_frontmatter'] else '🔴 缺失'}"
+      f" | name={name_str}"
       f" | description {desc['chars']}/{desc['limit']} {'⚠️ 超限' if desc['over_limit'] else '✅'}"
       f" | 死 triggers={'⚠️ 有' if d['triggers_field'] else '无 ✅'}"
       f" | 同名遮蔽={dupe_str}")

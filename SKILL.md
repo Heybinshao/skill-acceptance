@@ -1,7 +1,7 @@
 ---
 name: skill-acceptance
 description: "【Skill 验收与体检】验收/体检/整理skill、批量验收、第三方值不值。静态硬门→路径走查→报告→整理回归"
-version: 3.0.1
+version: 3.0.2
 license: CC BY-NC 4.0
 author: 彬少
 platforms: [linux, macos, windows]
@@ -9,13 +9,13 @@ metadata:
   hermes:
     tags: [skill, 验收, 体检, 整理, quality]
     category: skill-maintenance
-    related_skills: [path-simulation, skill-edit-safety, skill-library-audit]
+    related_skills: [path-simulation, skill-creation-rules, skill-edit-safety, skill-library-audit]
 ---
 
 # Skill 验收、体检与整理标准（统一内核）
 
 > 一套固定、自洽的 Skill 质检与整理标准：检查、修复整理、自检全部遵守同一套 `S / D / M / P` 四维宪章，由统一引擎 `scripts/skill_gate.py` 强制托底。
-> **边界**：只管单个或批量 Skill 的质量验收、结构体检与健康整理；全库清理归 `skill-library-audit`，发布到 GitHub 另行处理，非 Skill 的通用流程/方案推演用独立 `path-simulation`。
+> **边界**：只管单个或批量 Skill 的质量验收、结构体检与健康整理；新建与命名落点归 `skill-creation-rules`，安全增量编辑归 `skill-edit-safety`，全库清理归 `skill-library-audit`，非 Skill 的通用流程/方案推演用独立 `path-simulation`。
 
 ---
 
@@ -43,13 +43,13 @@ python3 <本skill目录>/scripts/skill_gate.py check <被测skill绝对路径> [
 
 | 规则 | 检查内容 | 判定级别 |
 |---|---|---|
-| `S1` | frontmatter 存在且闭合、全库无同名副本遮蔽；`description` ≤60 字符（读配置或默认 60）、无死 `triggers:` | 缺失/遮蔽 = 🔴 阻断；超限/死字段 = ⚠️ 注意 |
+| `S1` | frontmatter 存在且闭合、`name` 合法且等于目录名、跨根（含 `external_dirs`）无同名副本遮蔽；`description` ≤60 字符（读配置或默认 60）、无死 `triggers:` | 缺失/名不符/遮蔽 = 🔴 阻断；超限/死字段 = ⚠️ 注意 |
 | `S2` | `SKILL.md` ↔ `references/` 引用双向差集（支持中文文件名；自动豁免跨 skill 合法引用与 `<占位符>`） | 孤儿/真断裂 = 🔴 阻断 |
 | `S3` | `references/*.md` 内部相对 Markdown 链接按**所在文件目录**解析有效（杜绝 `references/references/` 恒绿盲区） | 相对断链 = 🔴 阻断 |
 | `S4` | `SKILL.md` 无重复二级标题、全部 Markdown 代码块配对（strip 口径）、无真实 `U+FFFD` 编码损坏 | 任一不符 = 🔴 阻断 |
 | `S5` | `scripts/*.py` 的 `argparse` 参数集合 ↔ 脚本 docstring ↔ Markdown 文档双向一致 | 缺漏/多列 = ⚠️ 注意（`--strict` 阻断） |
 | `S6` | 散文指路语线索（2c）、正文硬编码行号锚、本机私有绝对路径检测 | 线索/注意项，人工定性 |
-| `S7` | 体量预算：`SKILL.md` 字符数（`len()` 口径）建议 ≤8,000 / 硬线 ≤12,000；按需路由表须标加载时机 | 超线 = ⚠️ 注意（`--strict` 阻断） |
+| `S7` | 体量预算：`SKILL.md` 字符数（`len()` 口径）建议 ≤8,000 / 硬线 ≤12,000（判据密集型可显式传 `--budget-hard 15000` 豁免）；按需路由表须标加载时机 | 超线 = ⚠️ 注意（`--strict` 阻断） |
 | `S8` | `--deep` 模式追加：跨文件高置信判据重复候选（数值/规则号/文件名） | 全量档人工逐对定性 |
 
 > 全库巡检（description 预算 + 死 `triggers:` + 同名遮蔽 + 孤儿目录）用 `python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root]`。全参数与退出码（`0/1/2/3`）见 [references/deep-and-remediation.md](references/deep-and-remediation.md)。
@@ -65,10 +65,10 @@ python3 <本skill目录>/scripts/skill_gate.py check <被测skill绝对路径> [
 
 ### M 维 · 整理与修复纪律（`M1–M4`，整理健康与修复必须遵守）
 
-- `M1` **🔴 报告先于修复**：未出完整问题清单并获用户确认前禁止修改被测对象（唯一例外：用户明示授权「直接修」）。
+- `M1` **🔴 报告先于修复**：未出完整问题清单并获用户确认前禁止修改被测对象（默认优先于常规「直接修复」习惯；唯一例外：用户明示授权「直接修 / 完善它」）。
 - `M2` **改前可回滚 + 内容守恒**：删除或外迁前先查全库消费方与唯一归属，不静默丢信息。
-- `M3` **收敛优先于对齐 + 反棘轮原则**：同一规则出现两处 → 合并为唯一事实源 + 别处单行引用；**凡能写进 `skill_gate.py` 的检查，禁止堆成散文坑表**。
-- `M4` **修后必过门禁与回归**：修复完成必须跑通 `skill_gate.py check` 全绿 + 新串正向落位 + 受影响路径复通；改动过脚本必跑 `scripts/selftest.py`（含强制自指门禁）。
+- `M3` **收敛优先于对齐 + 反棘轮原则**：同一规则出现两处 → 合并为唯一事实源 + 别处单行引用（速查表/报告模板允许复述权威锚点值，不另立定义）；**凡能写进 `skill_gate.py` 的检查，禁止堆成散文坑表**。
+- `M4` **修后必过门禁与回归**：修复完成必须跑通 `skill_gate.py check` 全绿 + 新串正向落位 + 受影响路径复通；改动过脚本必跑 `<本skill目录>/scripts/selftest.py`（含强制自指门禁）；大改/架构重构另补干净室裸跑与独立异源复核。
 
 ### P 维 · 报告与台账契约（`P1–P3`）
 
@@ -81,8 +81,8 @@ python3 <本skill目录>/scripts/skill_gate.py check <被测skill绝对路径> [
 ## 三、关键执行红线
 
 1. **派单锚点与防并发**：动工前以 `skill_gate.py check` 输出的 `version` + `sha256` + 字符数为唯一事实锚点；若中途发现并发写入，必须对终态重核并明示。
-2. **禁主从重复干活**：`Mode F` 派子代理后，主会话不得再并行跑一遍全量扫描与 8g；收单后只抽核关键断言即可出报告。
-3. **自指零豁免**：验收或整理本 skill 自身时，必须跑通 `python3 scripts/selftest.py`（自动执行 `check --deep --strict` 自验）并走完 [references/self-test-scenarios.md](references/self-test-scenarios.md) 固化回归路径。
+2. **禁主从重复干活**：`Mode F` 派子代理后，主会话不得再并行跑一遍全量扫描与路径走查；收单后只抽核关键断言即可出报告。
+3. **自指零豁免**：验收或整理本 skill 自身时，必须跑通 `python3 <本skill目录>/scripts/selftest.py`（自动执行 `check --deep --strict` 自验）并走完 [references/self-test-scenarios.md](references/self-test-scenarios.md) 固化回归路径。
 4. **单源纯洁性**：本 skill 正文与参考文档禁止写入任何本机私名或私有绝对路径，私人台账路径一律通过环境变量或本地覆盖配置注入。
 
 ---

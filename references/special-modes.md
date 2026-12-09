@@ -6,7 +6,7 @@
 
 ## 一、批量验收模式（库内多 Skill 巡检）
 
-1. 先跑全库快扫拿到问题优先级清单：`python3 scripts/skill_gate.py scan-all` 与 `skill_gate.py ledger check`。
+1. 先跑全库快扫拿到问题优先级清单：`python3 <本skill目录>/scripts/skill_gate.py scan-all` 与 `python3 <本skill目录>/scripts/skill_gate.py ledger check`。
 2. 按「高频使用 × 存在告警」排序，每批 3–5 个并发派只读子代理（每单仅跑 `Mode Q`，高危对象再升 `Mode F`）。
 3. 遇上游限流自动降并发并等待冷却；跨 skill 冲突由主会话读原文终审。
 4. 收口逐条用 `skill_gate.py ledger update` 登记，明确区分 `coverage`（`结构` vs `全流程`）。

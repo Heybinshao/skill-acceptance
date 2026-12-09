@@ -70,7 +70,7 @@
 ### 1. 只读漂移体检（不写盘）
 
 ```bash
-python3 scripts/skill_gate.py ledger check [ledger.json] [skills_root] [--threshold 5] [--all] [--yellow-lamp 20000]
+python3 <本skill目录>/scripts/skill_gate.py ledger check [ledger.json] [skills_root] [--threshold 5] [--all] [--yellow-lamp 20000]
 ```
 
 - `--threshold PCT`：偏差百分比阈值，范围 `(0, 100]`，默认 `5`。
@@ -80,7 +80,7 @@ python3 scripts/skill_gate.py ledger check [ledger.json] [skills_root] [--thresh
 ### 2. 全表字符口径归一（自动备份后写盘）
 
 ```bash
-python3 scripts/skill_gate.py ledger normalize [ledger.json] [skills_root]
+python3 <本skill目录>/scripts/skill_gate.py ledger normalize [ledger.json] [skills_root]
 ```
 
 按 `len(text)` 重测所有含 `size` 条目，识别早期 `n×1024` 脏值，写入 `size_measured_version` 与归一化日期。
@@ -88,7 +88,7 @@ python3 scripts/skill_gate.py ledger normalize [ledger.json] [skills_root]
 ### 3. 原子更新 / 新增条目（替代手写 Python）
 
 ```bash
-python3 scripts/skill_gate.py ledger update \
+python3 <本skill目录>/scripts/skill_gate.py ledger update \
   --name <skill名> --status <状态> --version <版本> \
   --scope <增量|全量> --coverage <结构|全流程|全流程+效果> \
   --issues <发现数> --fixed <修复数> --note "<本轮事实>" \

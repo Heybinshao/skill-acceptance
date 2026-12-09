@@ -109,6 +109,21 @@ def main() -> int:
         r = run_gate("check", str(skills / "no-fm"), "--skills-root", str(skills))
         check("G1 负例: 缺失 frontmatter 报 exit 1", r.returncode == 1, f"rc={r.returncode}")
 
+        wr(skills, "mismatch-dir/SKILL.md", "---\nname: other-name\nversion: 1.0.0\ndescription: \"名与目录不符\"\n---\n# Body\n")
+        r = run_gate("check", str(skills / "mismatch-dir"), "--skills-root", str(skills), "--json")
+        d = json.loads(r.stdout)
+        check("G1 负例: frontmatter name != 目录名 报 exit 1", r.returncode == 1 and d.get("name_mismatch") is True, f"rc={r.returncode}")
+
+        wr(skills, "bad-name/SKILL.md", "---\nname: 中文Skill\nversion: 1.0.0\ndescription: \"非法name\"\n---\n# Body\n")
+        r = run_gate("check", str(skills / "bad-name"), "--skills-root", str(skills), "--json")
+        d = json.loads(r.stdout)
+        check("G1 负例: 非法 name 字符集报 exit 1", r.returncode == 1 and d.get("name_invalid") is True, f"rc={r.returncode}")
+
+        wr(skills, "no-name/SKILL.md", "---\nversion: 1.0.0\ndescription: \"缺name\"\n---\n# Body\n")
+        r = run_gate("check", str(skills / "no-name"), "--skills-root", str(skills), "--json")
+        d = json.loads(r.stdout)
+        check("G1 负例: frontmatter 缺 name 报 exit 1", r.returncode == 1 and d.get("missing_name") is True, f"rc={r.returncode}")
+
         # ------------------------------------------------------------------
         # G2 负例: 孤儿 + 真断裂
         # ------------------------------------------------------------------
@@ -258,7 +273,7 @@ def main() -> int:
         wr(
             standalone,
             "SKILL.md",
-            "---\nname: skill-acceptance\nversion: 3.0.1\ndescription: \"独立克隆目录防假阳性测试\"\n---\n# Standalone\n",
+            "---\nname: skill-acceptance\nversion: 3.0.2\ndescription: \"独立克隆目录防假阳性测试\"\n---\n# Standalone\n",
         )
         r_st = run_gate("check", str(standalone), "--strict", "--json")
         sd = json.loads(r_st.stdout)
@@ -266,6 +281,27 @@ def main() -> int:
             "G11: 独立克隆目录（同名于本机已装 skill）不静默扫本机库，exit 0 且标 standalone_dir",
             r_st.returncode == 0 and sd.get("standalone_dir") is True and not sd.get("duplicate_name"),
             f"rc={r_st.returncode} dupes={sd.get('duplicate_name')}",
+        )
+
+        # ------------------------------------------------------------------
+        # G12: config.yaml external_dirs（如 skills-shared）自动识别为库内 skill，检出跨根遮蔽
+        # ------------------------------------------------------------------
+        fake_home = tmp / "fake_home"
+        ext_pack = fake_home / ".hermes" / "skills-shared" / "authoring"
+        wr(fake_home, ".hermes/config.yaml", f"skills:\n  external_dirs:\n    - {ext_pack}\n")
+        wr(fake_home, ".hermes/skills/shared-one/SKILL.md", "---\nname: shared-one\nversion: 1.0.0\ndescription: \"本地重复\"\n---\n# Local\n")
+        wr(ext_pack, "shared-one/SKILL.md", "---\nname: shared-one\nversion: 1.0.0\ndescription: \"共享层重复\"\n---\n# Shared\n")
+        env_home = os.environ.copy()
+        env_home["HOME"] = str(fake_home)
+        r_ext = subprocess.run(
+            [sys.executable, str(GATE), "check", str(ext_pack / "shared-one"), "--json"],
+            capture_output=True, text=True, env=env_home,
+        )
+        ed = json.loads(r_ext.stdout)
+        check(
+            "G12: external_dirs 下 skill 自动识别非独立目录并检出跨根同名遮蔽 exit 1",
+            r_ext.returncode == 1 and ed.get("standalone_dir") is False and bool(ed.get("duplicate_name")),
+            f"rc={r_ext.returncode} standalone={ed.get('standalone_dir')} dupes={ed.get('duplicate_name')}",
         )
 
     # ------------------------------------------------------------------
