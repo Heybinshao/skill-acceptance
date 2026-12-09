@@ -17,7 +17,6 @@
 先跑脚本（装了源 skill 时；路径用绝对路径）：
 
 ```bash
-HA=$(find ~/.hermes/skills -name skill-health-audit -type d | head -1)
 python3 "$HA/scripts/preflight_check.py" <skill_dir>
 python3 "$HA/scripts/audit_skill_health.py" <skill_dir>
 python3 "$HA/scripts/check_orphan_dirs.py" <skills_root>

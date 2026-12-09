@@ -1,7 +1,7 @@
 ---
 name: skill-acceptance
 description: "【Skill 验收】验收/评审skill、验收方案、批量验收、第三方skill值不值。结构→场景→路径→报告"
-version: 2.5.1
+version: 2.5.3
 license: CC BY-NC 4.0
 author: 彬少
 platforms: [macos]
@@ -29,6 +29,8 @@ metadata:
 | **`skill-health-audit`** | 单 skill 结构体检清单与机械脚本（`audit_skill_health.py` / `preflight_check.py` / `check_orphan_dirs.py`） | 只做结构体检，或作为本流水线 Phase 1 的权威方法论源 |
 | **`path-simulation`** | 场景枚举（步骤 0）+ 多路径流程走查（步骤 1 至末尾）+ 单目标流程走查模板 | 只做流程走查，或作为本流水线 Phase 2–3 的权威方法论源 |
 | **`skill-acceptance-report-schema`** | 验收报告双层四区版式、台账字段口径（`scope`/`coverage`/`size`）与落盘规范权威 | 产出 Phase 4 报告、修复记录、效果层记录与登记 `ledger.json` 时参照 |
+
+**⚠️ 成对发版约束（2026-12-08 定）**：本 skill 与 `skill-health-audit` 深度耦合——Phase 1 点名 `check_orphan_dirs.py` 与 5b/8i/8j 等步骤号、互引具体脚本；两仓版本必须**同轮推**（只发 acceptance 新版，拉旧版 health-audit 的用户 Phase 1 直接断链），`license` 字段跨仓同步统一（CC BY-NC 4.0）。
 
 ### 流水线阶段分工
 
@@ -85,7 +87,7 @@ metadata:
 7. **自指场景**：验 `skill-acceptance` 自己照常全流程 + 派子代理，不降档。
 8. **加载经济与分段部署**：跨 skill 用 `grep -n` + `sed -n`，**别整本 `skill_view`**；机械项先跑 `preflight_check.py`；>30K 长对象全量档可拆两轮；`skill_view` 返回 dedup 空壳时直接 `read_file` 读磁盘。
 9. **🔴 单对象验收一律派子代理**：一律走 `delegate_task`，主会话只做定界、派单、收单、汇报与台账，不自跑 Phase 1–3。
-   - **派单五项必填**：①绝对路径 + `version` + `sha256`；②本轮变更清单；③只验不修，**禁写真实系统、禁写被测目录**；④要跑的 Phase；⑤输出形状（问题清单 + 覆盖账 + 走查轨迹，标实读/未核实）。
+   - **派单五项必填**：①绝对路径 + `version` + `sha256`；②本轮变更清单；③只验不修，**禁写真实系统、禁写被测目录**；④要跑的 Phase；⑤输出形状（问题清单 + 覆盖账 + 走查轨迹，标实读/未核实）。⚠️ `output_schema` 只写 `properties`/`required`，顶层不放 `type: "object"`——roster 类 delegation 后端不认顶层 `type`，整单拒发不启动，重发才跑得起来。
    - **加载闸门**：`SKILL.md` 分段读、`references/` 用 `grep`/`sed`、`skill_view` ≤1 次；同区间重复读 ≥3 次或累计 >30K 字符即停手改 `grep`/`sed`。
 
 ### Phase 1: 结构体检（按 skill-health-audit 执行）
@@ -126,14 +128,14 @@ metadata:
 - **汇报交付**：报告落盘后用 `MEDIA:` 交付绝对路径卡片，正文只给**精编三件**（①问题清单表 ②覆盖账一行 ③待拍板表），不复述全文。
 - **🔴 待拍板表红线**：每行一个可回编号（用户回「1 3」即执行），列「事项｜类型｜我的推荐｜不做会怎样」，**禁用 P1/P2/P3 或散文替代编号**。
 - **收单复核**：通读覆盖账与走查轨迹（顺手观察坐实并入、证伪入误报表）；报「矛盾」必读整段三分类；逐条核「建议修法」字段/命令/路径可执行性。
-- **🔴 脚本全绿 ≠ 交付可用**：audit/preflight/linter 全绿后仍须人工核四盲区（照做命令实跑、引号节名可 grep、外迁未断消费方、未超体量线）。
+- **🔴 脚本全绿 ≠ 交付可用**：audit/preflight/linter 全绿后仍须人工核已知盲区（照做命令实跑、引号节名可 grep、外迁未断消费方、未超体量线），另加两类**恒绿盲区**——references/ 内部的相对链接、指针括注里的宣称数，清单与核法见 [`references/common-pitfalls.md`](references/common-pitfalls.md)「结构体检的恒绿盲区」。
 - **确认与台账**：**等使用者确认后才修**；交付后登记 `~/workspace/skill-acceptance/ledger.json`（批量落 `batch-*/ledger.json`；若被归档先 `find ~/workspace -name ledger.json` 找回，禁新建空台账），必填 `status`/`issues`/`fixed`/`note`/`scope`/`coverage`/`executor`/`size`（`len()` 字符数）。
 
 ### Phase 5: 修复与重走（确认后执行）
 
 > 修复前必读 [`references/common-pitfalls.md`](references/common-pitfalls.md)；负例抽块与扫挡细则见 [`references/execution-details.md`](references/execution-details.md)「Phase 5: 修复、负例实跑与收尾扫描细则」。
 
-1. 按确认范围修；**「全修」含 🟢 建议级**，确不修某条须在修复记录单列理由与既有落点，不静默跳过；`issues` 固定记本轮发现数，`fixed` 可大于 `issues`。
+1. 按确认范围修；**「全修」含 🟢 建议级**，确不修某条须在修复记录单列理由与既有落点，不静默跳过；`issues` 固定记本轮发现数，`fixed` 可大于 `issues`。修完**逐条正向 grep 每条修复的新串落位**，不只反向 grep 旧串清零——漏 patch 的那条旧串本来就命中不到，反向检查恒绿，只有新串落位能当场抓出漏改。
 2. 负例 + 回归验证；**文档内可执行代码块原样抽取在副本数据上实跑正负例**，绝不对真实库试写。
 3. 修复涉及新坑模式 → 询问是否回写被测 skill 的 `references/common-pitfalls.md`。
 4. 重走验证并复跑体检脚本与预检，确认结构不回退。
