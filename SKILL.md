@@ -1,7 +1,7 @@
 ---
 name: skill-acceptance
 description: "【Skill 验收与体检】验收/体检/整理skill、批量验收、第三方值不值。静态硬门→路径走查→报告→整理回归"
-version: 3.0.0
+version: 3.0.1
 license: CC BY-NC 4.0
 author: 彬少
 platforms: [linux, macos, windows]
@@ -55,6 +55,8 @@ python3 <本skill目录>/scripts/skill_gate.py check <被测skill绝对路径> [
 > 全库巡检（description 预算 + 死 `triggers:` + 同名遮蔽 + 孤儿目录）用 `python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root]`。全参数与退出码（`0/1/2/3`）见 [references/deep-and-remediation.md](references/deep-and-remediation.md)。
 
 ### D 维 · 动态验证（`D1–D4`，路径走查与实跑）
+
+> 本节为面向 Skill 的自包含精简口径；通用流程与方案走查的完整展开方法论以独立 skill `path-simulation` 为权威，两边共用「5 轴 / 3+ 路径 / 报告先于修复」核心原则。
 
 - `D1` **场景覆盖**：按 5 轴（入口词 / 用户身份 / 输入形态 / 意图分支 / 产物去向）查横向缺口（快档仅查 diff 涉及轴）。
 - `D2` **路径走查**：快档 1–2 条受影响路径；全量档至少 3 条（标准 + 异常 + 跨文件 `SKILL.md ↔ references ↔ scripts` 三方一致）。每步只记录卡点，不中途偷修。

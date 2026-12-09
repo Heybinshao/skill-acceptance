@@ -1,4 +1,4 @@
-# ✅ Skill 验收与体检（skill-acceptance） ![版本](https://img.shields.io/badge/版本-v3.0.0-blue) ![许可证](https://img.shields.io/badge/许可证-CC%20BY--NC%204.0-green)
+# ✅ Skill 验收与体检（skill-acceptance） ![版本](https://img.shields.io/badge/版本-v3.0.1-blue) ![许可证](https://img.shields.io/badge/许可证-CC%20BY--NC%204.0-green)
 
 > 一套固定、自洽的 Skill 质检与整理标准：`S / D / M / P` 四维宪章 + `Mode S / Q / F` 三档入口，统一引擎 `scripts/skill_gate.py` 机械托底，`scripts/selftest.py` 自指回归兜底。
 

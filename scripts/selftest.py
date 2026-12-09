@@ -251,6 +251,23 @@ def main() -> int:
         r_nodir = run_gate("check", str(tmp / "nonexistent"))
         check("G9: 不存在目录报 exit 2", r_nodir.returncode == 2, f"rc={r_nodir.returncode}")
 
+        # ------------------------------------------------------------------
+        # G11: 独立克隆目录（无 skills 祖先）不误扫本机默认库报同名遮蔽假阳性
+        # ------------------------------------------------------------------
+        standalone = tmp / "cloned-repo" / "skill-acceptance"
+        wr(
+            standalone,
+            "SKILL.md",
+            "---\nname: skill-acceptance\nversion: 3.0.1\ndescription: \"独立克隆目录防假阳性测试\"\n---\n# Standalone\n",
+        )
+        r_st = run_gate("check", str(standalone), "--strict", "--json")
+        sd = json.loads(r_st.stdout)
+        check(
+            "G11: 独立克隆目录（同名于本机已装 skill）不静默扫本机库，exit 0 且标 standalone_dir",
+            r_st.returncode == 0 and sd.get("standalone_dir") is True and not sd.get("duplicate_name"),
+            f"rc={r_st.returncode} dupes={sd.get('duplicate_name')}",
+        )
+
     # ------------------------------------------------------------------
     # G10: 强制自指门禁（Dogfooding）
     # ------------------------------------------------------------------

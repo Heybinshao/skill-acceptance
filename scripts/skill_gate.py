@@ -149,13 +149,14 @@ def load_hermes_skills_cfg(config_path: str | None = None) -> tuple[list[str], i
     return [d for d in ext_dirs if os.path.isdir(d)], desc_limit
 
 
-def skills_root_for(skill_dir: str) -> str:
+def skills_root_for(skill_dir: str) -> str | None:
+    """向上查找名为 skills 的祖先目录；若无（独立克隆目录），返回 None 而不静默回退到本机库。"""
     p = os.path.abspath(skill_dir)
     while p != os.path.dirname(p):
         if os.path.basename(p) == "skills":
             return p
         p = os.path.dirname(p)
-    return os.path.abspath(os.path.expanduser("~/.hermes/skills"))
+    return None
 
 
 def resolve_roots(
@@ -163,14 +164,25 @@ def resolve_roots(
     extra_roots: list[str] | None = None,
     skill_dir: str | None = None,
     include_profiles: bool = False,
-) -> list[str]:
-    primary = (
-        os.path.abspath(os.path.expanduser(skills_root))
-        if skills_root
-        else (skills_root_for(skill_dir) if skill_dir else os.path.abspath(os.path.expanduser("~/.hermes/skills")))
-    )
+) -> tuple[list[str], bool]:
+    """返回 (搜索根列表, 是否独立目录模式)。
+    当未显式传 --skills-root 且被测目录无 skills 祖先时，视为独立目录，不静默扫 ~/.hermes/skills。
+    """
+    standalone = False
+    primary: str | None = None
+    if skills_root:
+        primary = os.path.abspath(os.path.expanduser(skills_root))
+    elif skill_dir:
+        inferred = skills_root_for(skill_dir)
+        if inferred is not None:
+            primary = inferred
+        else:
+            standalone = True
+    else:
+        primary = os.path.abspath(os.path.expanduser("~/.hermes/skills"))
+
     roots: list[str] = []
-    if os.path.isdir(primary):
+    if primary and os.path.isdir(primary):
         roots.append(primary)
     default_home = os.path.abspath(os.path.expanduser("~/.hermes/skills"))
     cands: list[str] = []
@@ -186,7 +198,7 @@ def resolve_roots(
     for c in cands:
         if os.path.isdir(c) and c not in roots:
             roots.append(c)
-    return roots
+    return roots, standalone
 
 
 def is_ignored_path(path_str: str) -> bool:
@@ -370,20 +382,23 @@ def check_scripts_contract(skill_dir: str, all_md_text: str) -> list[dict[str, A
 
 
 def scan_overlap_candidates(skill_dir: str, md_files: dict[str, str]) -> list[dict[str, Any]]:
-    """S8 (--deep): 跨文件高置信判据重复候选（数值阈值 / 计数点名 / 步骤引用）。"""
+    """S8 (--deep): 跨文件高信噪比数值阈值/预算重复候选（聚焦易漂移的数值上限，过滤路由编号与小计数噪音）。"""
     if len(md_files) < 2:
         return []
     loc: dict[str, set[str]] = defaultdict(set)
+    # 聚焦容易跨文件漂移的数值口径：千分位数字、百分比、KB，或 ≥5 的带单位上限/预算
+    num_re = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*(?:%|KB)|\b(\d+(?:\.\d+)?)\s*(?:字符|分钟|轮|小时))")
     for rel, text in md_files.items():
         tokens: set[str] = set()
-        for m in re.finditer(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*(?:%|KB|字符|分钟|轮|条))", text):
-            tokens.add("NUM:" + re.sub(r"\s+", "", m.group(1)))
-        for m in re.finditer(r"(?:Mode\s+[SQF]|Phase\s*\d|[SDMP][1-8])", text):
-            tokens.add("RULE:" + re.sub(r"\s+", "", m.group(0)))
-        for raw in re.findall(r"`([a-zA-Z0-9_./-]{4,36}\.(?:py|md|json|sh))`", text):
-            t = raw.lower()
-            if t not in OVERLAP_STOP:
-                tokens.add("FILE:" + t)
+        for m in num_re.finditer(text):
+            raw = re.sub(r"\s+", "", m.group(1))
+            if m.group(2) is not None:
+                try:
+                    if float(m.group(2)) < 5:
+                        continue
+                except ValueError:
+                    pass
+            tokens.add("NUM:" + raw)
         for tok in tokens:
             loc[tok].add(rel)
     pairs = [
@@ -392,7 +407,7 @@ def scan_overlap_candidates(skill_dir: str, md_files: dict[str, str]) -> list[di
         if len(v) >= 2
     ]
     pairs.sort(key=lambda x: (0 if x["cross_main"] else 1, x["token"]))
-    return pairs[:50]
+    return pairs[:30]
 
 
 def check_skill(
@@ -416,7 +431,7 @@ def check_skill(
     meta = parse_frontmatter(text)
     _, cfg_desc_limit = load_hermes_skills_cfg()
     eff_desc_limit = desc_limit if desc_limit is not None else cfg_desc_limit
-    roots = resolve_roots(skills_root, extra_roots, skill_dir=skill_dir)
+    roots, standalone_dir = resolve_roots(skills_root, extra_roots, skill_dir=skill_dir)
 
     # S2: 引用完整性（统一 \w 支持中文名）
     refs_dir = os.path.join(skill_dir, "references")
@@ -576,6 +591,7 @@ def check_skill(
         },
         "has_frontmatter": meta["has_frontmatter"],
         "triggers_field": bool(meta["triggers"]),
+        "standalone_dir": standalone_dir,
         "duplicate_name": dupes,
         "cited": cited,
         "orphans": orphans,
@@ -608,10 +624,15 @@ def render_check(d: dict[str, Any]) -> str:
     a(f"[锚点] sha256={d['sha256'][:16]}… | SKILL.md {d['chars']:,} 字符 / {d['bytes']:,}B"
       f" | refs {d['references']['count']} 个 ({d['references']['chars']:,} 字符)")
     desc = d["description"]
+    dupe_str = (
+        "🔴 " + str(d["duplicate_name"])
+        if d["duplicate_name"]
+        else ("ℹ️ 独立目录跳过（需跨库核对请传 --skills-root）" if d.get("standalone_dir") else "无 ✅")
+    )
     a(f"[S1]  frontmatter={'✅' if d['has_frontmatter'] else '🔴 缺失'}"
       f" | description {desc['chars']}/{desc['limit']} {'⚠️ 超限' if desc['over_limit'] else '✅'}"
       f" | 死 triggers={'⚠️ 有' if d['triggers_field'] else '无 ✅'}"
-      f" | 同名遮蔽={'🔴 ' + str(d['duplicate_name']) if d['duplicate_name'] else '无 ✅'}")
+      f" | 同名遮蔽={dupe_str}")
     a(f"[S2]  引用 {len(d['cited'])} / 实存 {d['references']['count']}"
       f" → 孤儿 {len(d['orphans'])} {d['orphans'] or ''} | 断裂 {len(d['missing'])} {d['missing'] or ''}")
     for c in d["cross_skill"]:
@@ -707,7 +728,7 @@ def run_scan_all(
 ) -> dict[str, Any]:
     _, cfg_limit = load_hermes_skills_cfg()
     eff_limit = desc_limit if desc_limit is not None else cfg_limit
-    roots = resolve_roots(skills_root, extra_roots, include_profiles=True)
+    roots, _ = resolve_roots(skills_root, extra_roots, include_profiles=True)
     rows: list[dict[str, Any]] = []
     by_name: dict[str, list[str]] = defaultdict(list)
     seen_files: set[str] = set()
