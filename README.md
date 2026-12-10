@@ -1,6 +1,6 @@
 # Skill 验收与体检（skill-acceptance）
 
-![版本](https://img.shields.io/badge/版本-v3.0.2-blue) ![许可证](https://img.shields.io/badge/许可证-CC%20BY--NC%204.0-green)
+![版本](https://img.shields.io/badge/版本-v3.0.3-blue) ![许可证](https://img.shields.io/badge/许可证-CC%20BY--NC%204.0-green)
 
 > Skill 写完放久了、改了几轮之后，表面看着挺整齐，真交给 AI 跑却各种卡壳？这个工具用 **Python 脚本先扫硬伤，再让 AI 假装真实用户走一遍**，把断链、臃肿、文档和脚本打架等问题一次揪出来。
 

@@ -1,7 +1,7 @@
 ---
 name: skill-acceptance
 description: "【Skill 验收与体检】验收/体检/整理skill、批量验收、第三方值不值。静态硬门→路径走查→报告→整理回归"
-version: 3.0.2
+version: 3.0.3
 license: CC BY-NC 4.0
 author: 彬少
 platforms: [linux, macos, windows]
