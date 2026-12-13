@@ -57,6 +57,7 @@ def main() -> int:
         skills = tmp / "skills"
         ext1 = tmp / "ext1"
         ext2 = tmp / "ext2"
+        ext2.mkdir()
 
         # ------------------------------------------------------------------
         # G1 + G2: 正常 skill（含中文名 ref + 尖括号占位符 + 跨根引用 + .archive 忽略）
@@ -70,7 +71,7 @@ def main() -> int:
             "good-skill/SKILL.md",
             "---\nname: good-skill\nversion: 1.0.0\ndescription: \"【好技能】测试正常通过的精简描述\"\n---\n"
             "# Good Skill\n\n"
-            "见 [核心判据](references/核心判据.md) 与 [外部文档](references/shared-doc.md)。\n"
+            "见 [核心判据](references/核心判据.md) 与 [外部文档](skill://other-skill/references/shared-doc.md)。\n"
             "占位符示例不误报：references/<x>.md。\n\n"
             "## 章节一\n\n```bash\necho ok\n```\n",
         )
@@ -305,6 +306,42 @@ def main() -> int:
         )
 
     # ------------------------------------------------------------------
+        probe = skills / 'probe'
+        header = '---\nname: probe\ndescription: example\n---\n'
+        def run_probe(*opts):
+            return run_gate('check', str(probe), '--strict', *opts)
+
+        wr(probe, 'SKILL.md', header + '[a](references/shared-doc.md) [b](references/test.md)')
+        result = run_probe('--extra-root', str(ext1), '--json')
+        data = json.loads(result.stdout)
+        check('G13: 同名外部文档与普通 test 文件不豁免本地断链',
+              result.returncode == 1 and set(data['missing']) == {'test.md','shared-doc.md'}, result.stdout[:160])
+        for flag in ('--skills-root','--extra-root'):
+            result = run_probe(flag, str(tmp/'absent'))
+            check('G14: 拒绝不存在的 '+flag, result.returncode == 2, result.stderr)
+        wr(probe, 'scripts/tool.py', '"""--known"""\nimport argparse\np=argparse.ArgumentParser()\np.add_argument("--known")\np.parse_args()\n')
+        example = '`python3 scripts/tool.py --known x --obsolete`'
+        wr(probe, 'SKILL.md', header+example)
+        result = run_probe()
+        check('G15: 失效参数与严格模式结论', result.returncode == 1 and '--obsolete' in result.stdout and '严格模式不通过' in result.stdout, result.stdout[-220:])
+        wr(probe, 'SKILL.md', header+'`python3 scripts/tool.py --known x && git status --porcelain`\n[ref](references/check.md)')
+        wr(probe, 'references/check.md', 'aa')
+        result = run_probe('--json')
+        first = json.loads(result.stdout)
+        check('G15: 不归入外部命令参数', result.returncode == 0, result.stdout[-180:])
+        wr(probe, 'references/check.md', 'bb')
+        second = json.loads(run_probe('--json').stdout)
+        check('G16: 同长度参考变更可见', first['sha256']==second['sha256'] and first['input_sha256']!=second['input_sha256'], str(second['inputs']))
+        wr(probe, 'references/check.md', '```\n/home/'+'demo/private\n```\n[a](test.md) [b](lost.md)')
+        result = run_probe('--max-hits','1')
+        check('G17: 围栏路径和断链摘要', '本机路径 1' in result.stdout and '省略 1 处' in result.stdout, result.stdout[-340:])
+        data = json.loads(run_probe('--max-hits','1','--json').stdout)
+        check('G17: JSON 断链不截断', len(data['broken_rel_links'])==2, str(data['broken_rel_links']))
+        for record in ({'size':0},{'size':'bad'},{}):
+            wr(tmp,'probe.json',json.dumps({'probe':record}))
+            result = run_gate('ledger','check',str(tmp/'probe.json'),str(skills))
+            check('G18: 未比对不得报可信 '+str(record),result.returncode==2 and '基线可信' not in result.stdout,result.stdout)
+
     # G10: 强制自指门禁（Dogfooding）
     # ------------------------------------------------------------------
     if not skip_self:

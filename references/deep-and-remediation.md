@@ -26,10 +26,10 @@ python3 <本skill目录>/scripts/skill_gate.py check <skill_dir> [options]
 | `--deep` | 追加 `S8` 跨文件重复判据候选与定向检索提示 |
 | `--strict` | 严格模式：`S1/S5/S6/S7` 注意项同样返回 `exit 1`（用于自测与发版门禁） |
 | `--json` | 输出结构化 JSON（便于脚本/子代理消费） |
-| `--skills-root PATH` | 指定主 skills 根目录（默认按 `<skill_dir>` 向上推导或回退 `~/.hermes/skills`） |
+| `--skills-root PATH` | 指定主 skills 根目录（按 skills 祖先或已配置外部根推导，独立目录不默认扫描本机库；显式指定不存在的根返回 2） |
 | `--extra-root PATH [PATH ...]` | 追加跨根检索目录（支持多值或重复传；`<skill_dir>` 须写在它之前；不传且用默认根时自动读 `config.yaml` 的 `skills.external_dirs`） |
 | `--desc-limit N` | 覆盖 `description` 字符上限（默认读配置或 `60`） |
-| `--max-hits N` | 限制 2c 与 hygiene 列表最多输出条数（默认 `25`） |
+| `--max-hits N` | 限制相对断链文本明细（JSON 保留全部断链）、2c 与 hygiene 列表条数（默认 `25`） |
 | `--window-hours N` | 并发写入提示的时间窗（小时，默认 `6`） |
 | `--budget-warn N` | 覆盖 `SKILL.md` 建议字符预算线（默认 `8000`） |
 | `--budget-hard N` | 覆盖 `SKILL.md` 硬告警字符线（默认 `12000`） |
@@ -43,6 +43,10 @@ python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root] [--extra-r
 一次扫齐四项：全库 `description` 超限、死 `triggers:` 字段、跨根同名副本遮蔽、无 `SKILL.md` 的孤儿目录。
 
 ---
+
+### 判断结果的边界
+
+本地引用按实际路径检查，邻库同名文件不能代替；主文跨库显式写 `skill://<归属目录>/references/<文件名>.md`，并提供对应根目录。只有显式占位符可豁免，普通示例文件名也要存在。`inputs` 记录本地主文、直接参考文档及 scripts 下 Python 文件，不含外部依赖或运行环境。`ledger check` 的 size 缺失单列，非法值、零比较、无法读取或缺文件返回 2；只比较有基线的条目。
 
 ## 二、全量档动态验证细则（`D1–D4`）
 
@@ -92,7 +96,7 @@ python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root] [--extra-r
 4. **收尾闭环验证（`M4`）**：
    - 逐条正向确认新改动已落位、旧残留已清零；
    - 重跑 `skill_gate.py check <skill_dir> --deep`（自检/发版加 `--strict`），确认 `exit 0`；
-   - 若改动了脚本，必须跑通 `python3 <本skill目录>/scripts/selftest.py`；
+   - 改哪个脚本就跑其对应回归；只有修改验收器时才运行本仓 `scripts/selftest.py`；
    - 大改/架构重构另加干净室裸跑（脱离原目录的临时副本）与独立异源子代理盲审（只给验收标准不给过程结论）；
    - 重走受影响路径，另立修复记录并用 `python3 <本skill目录>/scripts/skill_gate.py ledger update` 登记台账。
 
@@ -101,7 +105,7 @@ python3 <本skill目录>/scripts/skill_gate.py scan-all [skills_root] [--extra-r
 ## 四、派单给子代理的极简模板（仅 `Mode F` 使用）
 
 主会话派单时只给 4 项硬信息，不重复粘贴本 skill 全文：
-1. **锚点**：被测绝对路径 + `skill_gate.py check` 已测 `version` / `sha256` / 字符数。
+1. **锚点**：被测绝对路径 + `skill_gate.py check` 已测 `version` / `sha256` / `input_sha256` / 字符数。
 2. **档位与范围**：明确 `Mode F` 全量档、本轮变更摘要、轮次硬上限（≤35 轮）。
 3. **只读红线**：只验不修，严禁写入被测目录或真实生产路径。
 4. **输出形状**：按 [报告与台账规范](report-and-ledger.md) 返回问题清单、覆盖账、走查轨迹与误报记录，每条必须带实测证据。

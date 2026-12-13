@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -47,10 +48,7 @@ from typing import Any
 # 常量与共享正则（全引擎唯一事实源，杜绝跨脚本口径打架）
 # =============================================================================
 
-PLACEHOLDER_FILES = {
-    "xxx.md", "yyy.md", "zzz.md", "example.md", "foo.md", "bar.md",
-    "test.md", "sample.md", "文件.md",
-}
+EXTERNAL_REF_RE = re.compile(r"skill://([a-z0-9_-]+)/references/([\w.-]+\.md)")
 # 字符类必须用 \w 覆盖中文名 reference；排除尖括号占位符（如 references/<x>.md）
 CITED_RE = re.compile(r"(?<![<\w])references/([\w.\-]+\.md)")
 # Markdown 链接提取（检查 references/*.md 内部相对链接）
@@ -317,8 +315,8 @@ def check_refs_relative_links(skill_dir: str, ref_files: list[str]) -> list[dict
     """
     broken: list[dict[str, Any]] = []
     refs_dir = os.path.join(skill_dir, "references")
-    for fname in sorted(ref_files):
-        fpath = os.path.join(refs_dir, fname)
+    for fname in [None, *sorted(ref_files)]:
+        fpath = os.path.join(refs_dir, fname) if fname else os.path.join(skill_dir, "SKILL.md")
         text = read_utf8(fpath)
         for lineno, line in strip_fenced_blocks(text):
             cleaned_line = re.sub(r"`[^`]*`", "", line)
@@ -331,7 +329,7 @@ def check_refs_relative_links(skill_dir: str, ref_files: list[str]) -> list[dict
                 target_no_anchor = raw_target.split("#", 1)[0].split("?", 1)[0]
                 if not target_no_anchor or target_no_anchor.lower() in {"url", "link", "path"}:
                     continue
-                if os.path.basename(target_no_anchor) in PLACEHOLDER_FILES:
+                if EXTERNAL_REF_RE.fullmatch(target_no_anchor):
                     continue
                 # 仅校验明确的文件/目录相对链接（带扩展名或含 /）
                 if "." not in os.path.basename(target_no_anchor) and "/" not in target_no_anchor:
@@ -339,7 +337,7 @@ def check_refs_relative_links(skill_dir: str, ref_files: list[str]) -> list[dict
                 resolved = os.path.normpath(os.path.join(os.path.dirname(fpath), target_no_anchor))
                 if not os.path.exists(resolved):
                     broken.append({
-                        "file": f"references/{fname}",
+                        "file": os.path.relpath(fpath, skill_dir),
                         "line": lineno,
                         "target": raw_target,
                         "resolved": os.path.relpath(resolved, skill_dir),
@@ -370,6 +368,34 @@ def extract_argparse_flags(py_path: str) -> tuple[set[str], str]:
     return flags, doc
 
 
+def documented_flags(text: str, filename: str) -> set[str]:
+    """Only attribute explicit Python command examples; stop at shell boundaries."""
+    flags = set()
+    for line in re.sub(r"\\\r?\n", " ", text).splitlines():
+        for fragment in line.split('`'):
+            for command in re.split(r'[;&|]', fragment):
+                try:
+                    words = shlex.split(command, comments=True)
+                except ValueError:
+                    continue
+                for i, word in enumerate(words):
+                    if not re.fullmatch(r'(?:.*/)?python(?:3(?:\.\d+)?)?', word):
+                        continue
+                    rest = words[i+1:]
+                    while rest and rest[0] in ('-B', '-u', '-I', '-O'):
+                        rest = rest[1:]
+                    if not rest or rest[0] not in (filename, './'+filename, 'scripts/'+filename,
+                                                   './scripts/'+filename, '<本skill目录>/scripts/'+filename):
+                        continue
+                    for arg in rest[1:]:
+                        if arg == '--':
+                            break
+                        flag = arg.partition('=')[0]
+                        if re.fullmatch(r'--[\w-]+', flag):
+                            flags.add(flag)
+    return flags
+
+
 def check_scripts_contract(skill_dir: str, all_md_text: str) -> list[dict[str, Any]]:
     """S5: 检查 scripts/*.py（排除 selftest.py）的 argparse flag 与 docstring/Markdown 文档的双向一致性。"""
     scripts_dir = os.path.join(skill_dir, "scripts")
@@ -381,20 +407,22 @@ def check_scripts_contract(skill_dir: str, all_md_text: str) -> list[dict[str, A
             continue
         py_path = os.path.join(scripts_dir, fname)
         code_flags, doc = extract_argparse_flags(py_path)
-        if not code_flags:
+        if not code_flags and "argparse" not in read_utf8(py_path):
             continue
         doc_flags = set(re.findall(r"--[a-zA-Z0-9][a-zA-Z0-9_-]*", doc))
         md_flags = set(re.findall(r"--[a-zA-Z0-9][a-zA-Z0-9_-]*", all_md_text))
         missing_in_docstring = sorted(code_flags - doc_flags)
         missing_in_md = sorted(code_flags - md_flags)
         extra_in_docstring = sorted(f for f in (doc_flags - code_flags) if f != "--help")
-        if missing_in_docstring or missing_in_md or extra_in_docstring:
+        extra_in_md = sorted(documented_flags(all_md_text, fname) - code_flags - {'--help'})
+        if missing_in_docstring or missing_in_md or extra_in_docstring or extra_in_md:
             findings.append({
                 "script": f"scripts/{fname}",
                 "code_flags": sorted(code_flags),
                 "missing_in_docstring": missing_in_docstring,
                 "missing_in_md": missing_in_md,
                 "extra_in_docstring": extra_in_docstring,
+                "extra_in_md": extra_in_md,
             })
     return findings
 
@@ -456,28 +484,20 @@ def check_skill(
     actual_refs = sorted(
         f for f in os.listdir(refs_dir) if f.endswith(".md")
     ) if os.path.isdir(refs_dir) else []
-    cited = sorted({c for c in CITED_RE.findall(text) if c not in PLACEHOLDER_FILES})
+    local_text = EXTERNAL_REF_RE.sub('', text)
+    cited = sorted(set(CITED_RE.findall(local_text)))
     orphans = sorted(set(actual_refs) - set(cited))
-    missing_raw = sorted(set(cited) - set(actual_refs))
-
+    missing_real = sorted(set(cited) - set(actual_refs))
     cross_skill: list[dict[str, str]] = []
-    missing_real: list[str] = []
-    for fname in missing_raw:
-        owner = None
-        for r in roots:
-            hits = [
-                h for h in glob.glob(os.path.join(r, "**", "references", fname), recursive=True)
-                if not is_ignored_path(h)
-            ]
-            if hits:
-                rel = os.path.relpath(hits[0], r)
-                prefix = "" if r == roots[0] else f"{os.path.basename(r)}/"
-                owner = f"{prefix}{rel}"
-                break
-        if owner:
-            cross_skill.append({"file": fname, "owner": owner})
+    for owner, fname in sorted(set(EXTERNAL_REF_RE.findall(text))):
+        match = next((h for r in roots for h in glob.iglob(
+            os.path.join(glob.escape(r), '**', owner, 'references', fname), recursive=True)
+            if os.path.isfile(h) and not is_ignored_path(h)
+            and (Path(h).parents[1] / 'SKILL.md').is_file()), None)
+        if match:
+            cross_skill.append({'file': fname, 'owner': owner})
         else:
-            missing_real.append(fname)
+            missing_real.append(f'skill://{owner}/references/{fname}')
 
     # S1: 命名规范 + 同名副本遮蔽（覆盖全部 roots，跳过 .archive/.curator_backups）
     dirname = os.path.basename(skill_dir.rstrip(os.sep))
@@ -503,6 +523,13 @@ def check_skill(
     for rf in actual_refs:
         md_files[f"references/{rf}"] = read_utf8(os.path.join(refs_dir, rf))
     ref_chars = sum(len(v) for k, v in md_files.items() if k != "SKILL.md")
+
+    # Anchor the local inputs, not unrelated changes elsewhere in the library.
+    inputs = {key: sha256_file(Path(skill_dir) / key) for key in md_files}
+    for script in sorted((Path(skill_dir) / 'scripts').rglob('*.py')):
+        if script.is_file():
+            inputs[script.relative_to(skill_dir).as_posix()] = sha256_file(script)
+    tree_hash = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
     # S3: references/ 内部相对链接
     broken_rel_links = check_refs_relative_links(skill_dir, actual_refs)
@@ -542,7 +569,8 @@ def check_skill(
                 toc_weak.append({"file": rel, "line": lineno, "text": line.strip()[:60]})
             if LINE_ANCHOR_RE.search(line) and "示例" not in line and "禁止" not in line and "如 `" not in line:
                 line_anchors.append({"file": rel, "line": lineno, "text": line.strip()[:80]})
-            if PRIVATE_PATH_RE.search(line) and "<" not in line and "示例" not in line:
+        for lineno, line in enumerate(content.splitlines(), 1):
+            if PRIVATE_PATH_RE.search(line) and "示例" not in line:
                 private_paths.append({"file": rel, "line": lineno, "text": line.strip()[:80]})
 
     # S5: Doc/Script 参数一致性
@@ -609,7 +637,8 @@ def check_skill(
         "name": name,
         "version": meta.get("version"),
         "license": meta.get("license"),
-        "sha256": sha256_file(skill_md_path),
+        "sha256": inputs["SKILL.md"], "input_sha256": tree_hash, "inputs": inputs,
+        "max_hits": max_hits,
         "chars": skill_chars,
         "bytes": skill_bytes,
         "budget": {"warn": budget_warn, "hard": budget_hard, "status": budget_status},
@@ -639,7 +668,7 @@ def check_skill(
         "toc_weak_total": len(toc_weak),
         "line_anchors": line_anchors[:max_hits],
         "private_paths": private_paths[:max_hits],
-        "recent_writes": recent_writes(window_hours),
+        "recent_writes": [w for w in recent_writes(window_hours) if w.get("skill") == name],
         "window_hours": window_hours,
         "deep": deep,
         "overlap_candidates": overlap_cands,
@@ -655,6 +684,7 @@ def render_check(d: dict[str, Any]) -> str:
     a(f"== skill_gate check: {d['name']} (v{d['version']}) ==")
     a(f"[锚点] sha256={d['sha256'][:16]}… | SKILL.md {d['chars']:,} 字符 / {d['bytes']:,}B"
       f" | refs {d['references']['count']} 个 ({d['references']['chars']:,} 字符)")
+    a(f"[输入清单] {len(d['inputs'])} 文件 | sha256={d['input_sha256']}")
     desc = d["description"]
     dupe_str = (
         "🔴 " + str(d["duplicate_name"])
@@ -674,7 +704,10 @@ def render_check(d: dict[str, Any]) -> str:
         a(f"      ℹ️ 跨 skill 引用（非问题）: {c['file']} → {c['owner']}")
     if d["broken_rel_links"]:
         a(f"[S3]  🔴 references 内部相对链接断裂 {len(d['broken_rel_links'])} 处:")
-        for b in d["broken_rel_links"]:
+        limit = max(0, d['max_hits'])
+        if len(d['broken_rel_links']) > limit:
+            a(f"      省略 {len(d['broken_rel_links'])-limit} 处，完整清单见 --json")
+        for b in d['broken_rel_links'][:limit]:
             a(f"      {b['file']}:{b['line']}  ({b['target']} → 解析为 {b['resolved']} 不存在)")
     else:
         a("[S3]  references 内部相对链接: 干净 ✅")
@@ -690,7 +723,7 @@ def render_check(d: dict[str, Any]) -> str:
     if d["script_contract_gaps"]:
         a(f"[S5]  ⚠️ Doc/Script 参数不一致 ({len(d['script_contract_gaps'])} 个脚本):")
         for g in d["script_contract_gaps"]:
-            a(f"      {g['script']}: docstring漏={g['missing_in_docstring']} | md漏={g['missing_in_md']} | docstring多={g['extra_in_docstring']}")
+            a(f"      {g['script']}: docstring漏={g['missing_in_docstring']} | md漏={g['missing_in_md']} | docstring多={g['extra_in_docstring']} | md多={g['extra_in_md']}")
     else:
         a("[S5]  Doc/Script 参数一致性: 干净 ✅")
     a(f"[S6]  2c 强信号 {d['toc_strong_total']} 条 / 弱信号 {d['toc_weak_total']} 条"
@@ -717,7 +750,8 @@ def render_check(d: dict[str, Any]) -> str:
         for item in d["blockers"]:
             a(f"  - 🔴 {item}")
     elif d["warnings"]:
-        a(f"\n结论: ⚠️ 通过（带 {len(d['warnings'])} 个注意项）")
+        status = "严格模式不通过" if d.get('strict') else "通过"
+        a(f"\n结论: ⚠️ {status}（带 {len(d['warnings'])} 个注意项）")
         for item in d["warnings"]:
             a(f"  - ⚠️ {item}")
     else:
@@ -887,19 +921,20 @@ def cmd_ledger_check(args: argparse.Namespace) -> int:
 
     yellow = args.yellow_lamp
     rows, no_size, not_found, unreadable = [], [], [], []
+    invalid_size = []
     has_size = 0
     for name, rec in items:
         if not isinstance(rec, dict):
+            invalid_size.append(name)
             continue
-        recorded = rec.get("size")
-        if recorded is None:
+        if "size" not in rec:
             no_size.append(name)
             continue
-        try:
-            recorded = int(recorded)
-        except (TypeError, ValueError):
-            no_size.append(name)
+        value = str(rec['size']).strip()
+        if not re.fullmatch(r'[0-9]{1,18}', value) or int(value) <= 0:
+            invalid_size.append(name)
             continue
+        recorded = int(value)
         has_size += 1
         hit = find_skill_md_for_ledger(root, name)
         if hit is None:
@@ -909,8 +944,6 @@ def cmd_ledger_check(args: argparse.Namespace) -> int:
             real = len(hit.read_text(encoding="utf-8", errors="replace"))
         except OSError as exc:
             unreadable.append(f"{name}({exc.strerror or exc})")
-            continue
-        if recorded == 0:
             continue
         delta = real - recorded
         pct = delta / recorded * 100.0
@@ -947,16 +980,20 @@ def cmd_ledger_check(args: argparse.Namespace) -> int:
 
     flips = [r for r in rows if r["recorded_lamp"] != r["real_lamp"]]
     over = [r for r in rows if abs(r["pct"]) >= args.threshold]
+    if no_size:
+        print(f"无 size 基线（不参与比较）: {', '.join(no_size)}")
+    if invalid_size:
+        print(f"无效 size: {', '.join(invalid_size)}")
+    if invalid_size or not rows or unreadable or not_found:
+        print("结论: 未完成有效核对，基线不完整")
+        return 2
     if flips:
         print(f"\n结论: 🔴 {len(flips)} 条跨黄灯线翻转（{', '.join(r['name'] for r in flips)}），须先跑 ledger normalize")
         return 1
     if over:
         print(f"\n结论: ⚠️ {len(over)} 条漂移超过 {args.threshold:g}%（未翻转方向）")
         return 1
-    if not_found or unreadable:
-        print("\n结论: ⚠️ 存在未核对条目，基线不完整")
-        return 2
-    print("\n结论: ✅ size 基线可信")
+    print("\n结论: ✅ 已比对的 size 基线可信")
     return 0
 
 
@@ -1090,7 +1127,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--skills-root", default=None, help="主 skills 根目录（默认按 skill_dir 向上推导）")
     p_chk.add_argument("--extra-root", action="extend", nargs="+", default=None, help="附加 skills 根（可多值或重复传；skill_dir 须在它之前）")
     p_chk.add_argument("--desc-limit", type=int, default=None, help="覆盖 description 长度上限")
-    p_chk.add_argument("--max-hits", type=int, default=25, help="2c/hygiene 最多展示条数")
+    p_chk.add_argument("--max-hits", type=int, default=25, help="相对断链文本、2c/hygiene 最多展示条数")
     p_chk.add_argument("--window-hours", type=float, default=6.0, help="并发写入提示时间窗（小时）")
     p_chk.add_argument("--budget-warn", type=int, default=DEFAULT_BUDGET_WARN, help="SKILL.md 建议体量线（字符）")
     p_chk.add_argument("--budget-hard", type=int, default=DEFAULT_BUDGET_HARD, help="SKILL.md 硬告警线（字符）")
@@ -1139,6 +1176,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.print_help(sys.stderr)
         return 2
 
+    for root in [getattr(args, 'skills_root', None), *(getattr(args, 'extra_root', None) or [])]:
+        if root is not None and not os.path.isdir(os.path.expanduser(root)):
+            print(f"用法错误: 根目录不存在 {root}", file=sys.stderr)
+            return 2
     if args.cmd == "check":
         if not os.path.isdir(args.skill_dir):
             print(f"用法错误: 目录不存在 {args.skill_dir}", file=sys.stderr)
@@ -1157,6 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
         if res is None:
             print(f"用法错误: {args.skill_dir} 下无 SKILL.md", file=sys.stderr)
             return 2
+        res["strict"] = args.strict
         print(json.dumps(res, ensure_ascii=False, indent=2) if args.json else render_check(res))
         if res["blockers"]:
             return 1
